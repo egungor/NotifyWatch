@@ -6,6 +6,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: windows-latest
@@ -45,3 +48,21 @@ jobs:
         with:
           name: NotifyWatch-win-x64-framework-dependent
           path: out/framework-dependent/NotifyWatch.exe
+
+      - name: "Release: latest"
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Copy-Item out/self-contained/NotifyWatch.exe NotifyWatch-win-x64.exe
+          Copy-Item out/framework-dependent/NotifyWatch.exe NotifyWatch-win-x64-net8-runtime.exe
+          gh release delete latest --yes --cleanup-tag 2>$null
+          $notes = @"
+          Son derleme: $env:GITHUB_SHA
+
+          - **NotifyWatch-win-x64.exe**: tek dosya, kurulum gerektirmez (.NET dahil).
+          - **NotifyWatch-win-x64-net8-runtime.exe**: küçük sürüm; .NET 8 Desktop Runtime kurulu olmalı.
+          "@
+          gh release create latest NotifyWatch-win-x64.exe NotifyWatch-win-x64-net8-runtime.exe `
+            --title "NotifyWatch (son derleme)" --notes $notes --prerelease --target $env:GITHUB_SHA
