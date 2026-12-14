@@ -125,7 +125,7 @@ internal sealed class TrayIconRenderer : IDisposable
     private static void DrawBadge(Graphics g, int s, int count)
     {
         string text = count >= 10 ? "9+" : count.ToString();
-        float h = Math.Max(8f, s * 0.52f);
+        float h = Math.Max(9f, s * 0.54f);
         float w = text.Length == 1 ? h : h * 1.38f;
         var r = new RectangleF(s - w, 0, w, h);
 
@@ -141,16 +141,18 @@ internal sealed class TrayIconRenderer : IDisposable
         using (var red = new SolidBrush(Theme.Hex("#e5484d")))
             g.FillPath(red, pill);
 
-        float px = h * (text.Length == 1 ? 0.80f : 0.70f);
-        using var font = new Font("Segoe UI", px, FontStyle.Bold, GraphicsUnit.Pixel);
-        using var sf = new StringFormat(StringFormat.GenericTypographic)
+        // Metni yol olarak çiz ve gerçek sınırlarına göre ortala: küçük boyutlarda da tam ortada durur
+        float em = h * (text.Length == 1 ? 0.84f : 0.68f);
+        using var family = new FontFamily("Segoe UI");
+        using var tp = new GraphicsPath();
+        tp.AddString(text, family, (int)FontStyle.Bold, em, PointF.Empty, StringFormat.GenericTypographic);
+        var bb = tp.GetBounds();
+        using (var mx = new Matrix())
         {
-            Alignment = StringAlignment.Center,
-            LineAlignment = StringAlignment.Center
-        };
-        var tr = r;
-        tr.Offset(0, h * 0.02f);
-        g.DrawString(text, font, Brushes.White, tr, sf);
+            mx.Translate(r.X + r.Width / 2f - (bb.X + bb.Width / 2f), r.Y + r.Height / 2f - (bb.Y + bb.Height / 2f));
+            tp.Transform(mx);
+        }
+        g.FillPath(Brushes.White, tp);
     }
 
     public static Icon ToIcon(Bitmap bmp)

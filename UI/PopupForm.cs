@@ -294,7 +294,7 @@ internal sealed class PopupForm : Form
         Rebuild();
         _hover = hoverRow >= 0 ? Hit.Item : Hit.None;
         _hoverRow = hoverRow;
-        var bmp = new Bitmap(ClientSize.Width, ClientSize.Height);
+        var bmp = new Bitmap(ClientSize.Width, ClientSize.Height, System.Drawing.Imaging.PixelFormat.Format24bppRgb);
         using (var g = Graphics.FromImage(bmp)) PaintAll(g);
         _hover = Hit.None; _hoverRow = -1;
         return bmp;
@@ -317,7 +317,7 @@ internal sealed class PopupForm : Form
 
     private IEnumerable<(Hit Hit, Rectangle R, string Glyph, string Tip)> HeaderButtons()
     {
-        int size = S(30), gap = S(2);
+        int size = S(28), gap = S(2);
         int x = ClientSize.Width - S(10) - size;
         int y = (HeaderH - size) / 2;
         yield return (Hit.Close, new Rectangle(x, y, size, size), GClose, Pinned ? "Kapat (sabitlemeyi kaldırır)" : "Kapat");
@@ -555,7 +555,6 @@ internal sealed class PopupForm : Form
             title = $"{latest.AppName}: {latest.Title}";
         }
         if (!string.IsNullOrEmpty(SourceLabel)) sub += "  ·  " + SourceLabel;
-        if (Pinned) sub += "  ·  sabit";
 
         TextRenderer.DrawText(g, title, _titleFont, new Rectangle(textX, S(10), textW, S(22)), p.Text, TF);
         TextRenderer.DrawText(g, sub, _subFont, new Rectangle(textX, S(31), textW, S(16)), p.Muted, TF);
@@ -661,14 +660,22 @@ internal sealed class PopupForm : Form
         var item = row.Item!;
         bool hover = (_hover == Hit.Item || _hover == Hit.ItemRemove) && _hoverRow == index;
 
+        Color unreadBg = Theme.Mix(p.Panel, p.Text, p.IsDark ? 0.05 : 0.035);
         Color bg = !item.IsRead
-            ? (hover ? Theme.Mix(p.AccentSoft, p.Accent, 0.08) : p.AccentSoft)
+            ? (hover ? Theme.Mix(unreadBg, p.Text, 0.04) : unreadBg)
             : hover ? p.Hover : p.Panel;
         if (bg != p.Panel)
         {
             using var path = Glyphs.RoundedRect(r, S(8));
             using var b = new SolidBrush(bg);
             g.FillPath(b, path);
+        }
+        if (!item.IsRead)
+        {
+            // Sol kenarda vurgu çubuğu
+            using var bar = Glyphs.RoundedRect(new RectangleF(r.X + S(3), r.Y + S(12), S(3), r.Height - S(24)), S(1.5f));
+            using var ab0 = new SolidBrush(p.Accent);
+            g.FillPath(ab0, bar);
         }
 
         // Avatar
