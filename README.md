@@ -2,15 +2,39 @@
 
 Windows 10/11 için sistem tepsisi (tray) uygulaması. Herhangi bir uygulamanın Windows bildirimlerini (toast) izler, gözden kaçmasın diye tray ikonunda **okunmamış sayısı rozeti** ve **yanıp sönme** ile haber verir. İsteğe bağlı olarak **her zaman açık ve en üstte duran** bir bildirim popup'ı sabitlenebilir.
 
+<p>
+  <img src="docs/images/popup-dark.png" width="300" alt="Popup (koyu tema)">
+  <img src="docs/images/popup-light.png" width="300" alt="Popup (açık tema)">
+</p>
+
 ## Özellikler
 
-- **Tray ikonu**: zil simgesi + kırmızı okunmamış rozeti (1–9, 9+); yeni bildirimde turuncu yanıp söner. Popup'ı açınca ya da bildirimleri okuyunca durur.
-- **Popup (geçici mod)**: tray ikonuna sol tık → açılır, başka yere tıklayınca kapanır. Yeni bildirim geldiğinde odak çalmadan birkaç saniye görünür (fare üzerindeyse kapanmaz).
-- **Popup (sabitlenmiş mod)** 📌: her zaman açık ve en üstte kalır (başka pencereler öne geçse bile periyodik olarak en üste döner), Alt+Tab / görev çubuğunda görünmez, başlığından sürüklenir, sağ alt köşeden boyutlandırılır, konumu hatırlanır. **Başlığa küçült** düğmesiyle (veya başlığa çift tıklayarak) ince bir şerit hâline gelir; şeritte son okunmamış bildirim ve sayısı yazar, yeni bildirimde başlık turuncu yanıp söner.
-- **Liste**: uygulama adı, zaman, başlık, gövde; okunmamışlar turuncu çizgiyle işaretli. Tıkla → okundu. Sağ tık → okundu işaretle / metni kopyala / sil / *bu uygulamayı yoksay*. Üzerine gelince tam metin ipucu olarak görünür.
-- **Filtre**: tüm uygulamalar, yalnızca listedekiler veya listedekiler hariç (ad ya da AUMID parçası ile eşleşir).
+- **Tray ikonu**: ince çizgili zil; okunmamış bildirim varken vurgu renginde dolu zil ve kırmızı **sayı rozeti** (1–9, 9+). Yeni bildirimde vurgu renginde bir kareye dönüşerek **yanıp söner**, popup'ı açınca ya da bildirimleri okuyunca durur. Görev çubuğunun açık/koyu temasına uyar. Duraklatılınca üstü çizili görünür.
+- **Popup (geçici)**: tray ikonuna tıklayınca açılır, başka yere tıklayınca kapanır. Yeni bildirimde odak çalmadan birkaç saniye görünür (fare üzerindeyse kapanmaz).
+- **Popup (sabit)** 📌: her zaman açık ve en üstte kalır, Alt+Tab'da görünmez, başlığından sürüklenir, sağ alt köşeden boyutlandırılır, konumu hatırlanır. Başlığa küçültülünce ince bir şerit olur: okunmamış sayısı ve son bildirim.
+- **Liste**: uygulama avatarları, gün grupları (Bugün / Dün / gün adı), *Tümü / Okunmamış* filtresi, okunmamışlarda vurgu çubuğu ve nokta. Tıkla → okundu; üzerine gelince ✕ ile kaldır; sağ tık → kopyala / yoksay.
+- **Ayarlar penceresi**: stm32-desk-dashboard'daki ayar penceresiyle aynı tasarım (WebView2): solda menü, kartlar, anahtarlar. Değişiklikler anında uygulanır.
+- **Tema**: Sistem / Açık / Koyu ve 6 vurgu rengi; popup, menüler, ikon ve ayarlar birlikte değişir.
+- **Uygulama filtresi**: görülen uygulamalar listesinden aç/kapa ile seçim ya da ad/AUMID parçası ile elle ekleme.
 - **Diğer**: ses, balon bildirimi, uyarıları duraklatma, geçmiş (yeniden başlatmada korunur), Windows ile başlatma, tek örnek çalışma.
 - **Odak yardımı / Rahatsız etme** açıkken de çalışır: Windows toast'ı göstermese bile bildirim Bildirim Merkezi'ne düşer ve NotifyWatch onu yakalar.
+
+<p>
+  <img src="docs/images/popup-collapsed-dark.png" width="300" alt="Başlığa küçültülmüş sabit popup">
+</p>
+
+### Ayarlar
+
+<p>
+  <img src="docs/images/settings-general-dark.png" width="420" alt="Ayarlar – Genel (koyu)">
+  <img src="docs/images/settings-apps-light.png" width="420" alt="Ayarlar – Uygulamalar (açık)">
+</p>
+
+### Tray ikonu
+
+Satırlar 16 / 20 / 24 / 32 piksel; sütunlar: boşta, 3 okunmamış, 9+, yanıp sönme, duraklatıldı, duraklatıldı + okunmamış.
+
+<img src="docs/images/tray-icons-dark.png" width="480" alt="Tray ikonu durumları">
 
 ## Bildirimler nasıl okunuyor?
 
@@ -24,6 +48,11 @@ Windows 10/11 için sistem tepsisi (tray) uygulaması. Herhangi bir uygulamanın
 ## Derleme
 
 Gereksinim: Windows 10 1809+ ve [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0).
+Ayarlar penceresi **Microsoft Edge WebView2 Runtime** kullanır (Windows 11'de ve güncel Windows 10'da hazır gelir). Yoksa klasik ayarlar penceresi açılır.
+
+Hazır exe: [Releases → latest](https://github.com/egungor/NotifyWatch/releases/tag/latest) (her `main` push'unda GitHub Actions derler).
+
+Ekran görüntülerini üretmek için: `NotifyWatch.exe --screenshots <klasör>` (örnek verilerle; gerçek ayarlara dokunmaz).
 
 ```powershell
 cd NotifyWatch
@@ -63,7 +92,12 @@ Services/StartupManager.cs         Windows ile başlat
 Sources/ListenerNotificationSource UserNotificationListener kaynağı
 Sources/DatabaseNotificationSource wpndatabase.db kaynağı
 Sources/AppNameHelper.cs           AUMID → okunabilir uygulama adı
+UI/Theme.cs                        Renk sistemi (koyu/açık, vurgu renkleri)
+UI/Glyphs.cs                       Vektör zil, yuvarlak dikdörtgen, hap şekilleri
 UI/TrayIconRenderer.cs             Dinamik ikon (rozet, yanıp sönme, duraklatıldı)
-UI/PopupForm.cs                    Geçici / sabitlenmiş popup
-UI/SettingsForm.cs                 Ayarlar penceresi
+UI/PopupForm.cs                    Elle çizilen geçici / sabit popup
+UI/ModernMenuRenderer.cs           Tema uyumlu menüler
+UI/SettingsWindow.cs + settings.html  WebView2 ayarlar penceresi
+UI/SettingsForm.cs                 Yedek (klasik) ayarlar penceresi
+Services/ScreenshotMode.cs         --screenshots modu (CI tasarım doğrulaması)
 ```
