@@ -9,10 +9,11 @@ Windows 10/11 için sistem tepsisi (tray) uygulaması. Herhangi bir uygulamanın
 
 ## Özellikler
 
-- **Tray ikonu**: ince çizgili zil; okunmamış bildirim varken vurgu renginde dolu zil ve kırmızı **sayı rozeti** (1–9, 9+). Yeni bildirimde vurgu renginde bir kareye dönüşerek **yanıp söner**, popup'ı açınca ya da bildirimleri okuyunca durur. Görev çubuğunun açık/koyu temasına uyar. Duraklatılınca üstü çizili görünür.
+- **Tray ikonu**: boştayken içi dolu zil; okunmamış bildirim varken vurgu renginde dolu zil ve kırmızı **sayı rozeti** (1–9, 9+). Yeni bildirimde vurgu renginde bir kareye dönüşerek **yanıp söner**, popup'ı açınca ya da bildirimleri okuyunca durur. Görev çubuğunun açık/koyu temasına uyar. Duraklatılınca üstü çizili görünür.
 - **Popup (geçici)**: tray ikonuna tıklayınca açılır, başka yere tıklayınca kapanır. Yeni bildirimde odak çalmadan birkaç saniye görünür (fare üzerindeyse kapanmaz).
 - **Popup (sabit)** 📌: her zaman açık ve en üstte kalır, Alt+Tab'da görünmez, başlığından sürüklenir, sağ alt köşeden boyutlandırılır, konumu hatırlanır. Başlığa küçültülünce ince bir şerit olur: okunmamış sayısı ve son bildirim.
 - **Liste**: uygulama avatarları, gün grupları (Bugün / Dün / gün adı), *Tümü / Okunmamış* filtresi, okunmamışlarda vurgu çubuğu ve nokta. Tıkla → okundu; üzerine gelince ✕ ile kaldır; sağ tık → kopyala / yoksay.
+- **Toplu işlemler**: filtre satırında **✓ Tümünü okundu say** düğmesi ve 🗑 menüsü (*okunmuşları* / *bugünden öncekileri* / *tümünü sil*). Silme sonrası birkaç saniye **Geri al** görünür.
 - **Ayarlar penceresi**: stm32-desk-dashboard'daki ayar penceresiyle aynı tasarım (WebView2): solda menü, kartlar, anahtarlar. Değişiklikler anında uygulanır.
 - **Tema**: Sistem / Açık / Koyu ve 6 vurgu rengi; popup, menüler, ikon ve ayarlar birlikte değişir.
 - **Uygulama filtresi**: görülen uygulamalar listesinden aç/kapa ile seçim ya da ad/AUMID parçası ile elle ekleme.
