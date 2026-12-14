@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- WinRT (UserNotificationListener) projeksiyonları için Windows SDK hedefi -->
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <!-- Windows 10 1809 ve üzeri -->
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>NotifyWatch</AssemblyName>
+    <RootNamespace>NotifyWatch</RootNamespace>
+    <Version>1.0.0</Version>
+    <Product>NotifyWatch</Product>
+    <Description>Windows bildirimlerini izleyip tray ikonunda gösteren yardımcı uygulama</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Yedek kaynak: wpndatabase.db (Windows bildirim veritabanı) okumak için -->
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.11" />
+  </ItemGroup>
+
+</Project>

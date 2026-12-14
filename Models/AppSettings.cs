@@ -1,0 +1,106 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using NotifyWatch.Services;
+
+namespace NotifyWatch.Models;
+
+public enum SourceMode
+{
+    /// <summary>Önce UserNotificationListener, olmazsa bildirim veritabanı.</summary>
+    Auto,
+    Listener,
+    Database
+}
+
+public enum FilterMode
+{
+    All,
+    OnlyListed,
+    ExceptListed
+}
+
+public sealed class AppSettings
+{
+    public SourceMode Source { get; set; } = SourceMode.Auto;
+    public int PollIntervalMs { get; set; } = 1500;
+
+    public FilterMode Filter { get; set; } = FilterMode.All;
+    /// <summary>AppId veya uygulama adında geçen metin (büyük/küçük harf duyarsız).</summary>
+    public List<string> FilterApps { get; set; } = new();
+
+    public bool BlinkTrayIcon { get; set; } = true;
+    public bool PlaySound { get; set; } = false;
+    public bool ShowBalloon { get; set; } = false;
+    public bool ShowPopupOnNew { get; set; } = true;
+    public int AutoHideSeconds { get; set; } = 8;
+
+    public bool PopupPinned { get; set; } = false;
+    public bool PopupCollapsed { get; set; } = false;
+    public int? PopupX { get; set; }
+    public int? PopupY { get; set; }
+    public int PopupWidth { get; set; } = 380;
+    public int PopupHeight { get; set; } = 440;
+    public double PopupOpacity { get; set; } = 0.96;
+
+    public int MaxItems { get; set; } = 300;
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    private static string FilePath => Path.Combine(AppPaths.DataDir, "settings.json");
+
+    public bool IsAllowed(NotificationItem n)
+    {
+        if (Filter == FilterMode.All) return true;
+
+        bool listed = FilterApps.Any(p =>
+        {
+            var pattern = p?.Trim();
+            if (string.IsNullOrEmpty(pattern)) return false;
+            return n.AppId.Contains(pattern, StringComparison.OrdinalIgnoreCase)
+                || n.AppName.Contains(pattern, StringComparison.OrdinalIgnoreCase);
+        });
+
+        return Filter == FilterMode.OnlyListed ? listed : !listed;
+    }
+
+    public static AppSettings Load()
+    {
+        try
+        {
+            if (File.Exists(FilePath))
+            {
+                var json = File.ReadAllText(FilePath);
+                var s = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions);
+                if (s != null)
+                {
+                    s.PollIntervalMs = Math.Clamp(s.PollIntervalMs, 500, 10000);
+                    s.PopupOpacity = Math.Clamp(s.PopupOpacity, 0.5, 1.0);
+                    s.MaxItems = Math.Clamp(s.MaxItems, 20, 5000);
+                    return s;
+                }
+            }
+        }
+        catch
+        {
+            // Bozuk ayar dosyası: varsayılanlarla devam
+        }
+        return new AppSettings();
+    }
+
+    public void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(AppPaths.DataDir);
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, JsonOptions));
+        }
+        catch
+        {
+            // Ayar kaydedilemedi; uygulama çalışmaya devam eder
+        }
+    }
+}
