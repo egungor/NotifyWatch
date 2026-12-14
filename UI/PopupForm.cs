@@ -30,10 +30,10 @@ internal sealed class PopupForm : Form
 
     #region Glifler (Segoe Fluent Icons / Segoe MDL2 Assets ortak kod noktaları)
     private const string GPin = "", GPinned = "", GCheckAll = "", GUp = "",
-        GDown = "", GClose = "", GSettings = "";
+        GDown = "", GClose = "", GSettings = "", GDelete = "\uE74D", GCheck = "\uE73E";
     #endregion
 
-    private enum Hit { None, Drag, ReadAll, Collapse, Pin, Settings, Close, ChipAll, ChipUnread, Item, ItemRemove, Thumb, Grip }
+    private enum Hit { None, Drag, ReadAll, Collapse, Pin, Settings, Close, ChipAll, ChipUnread, MarkAll, ClearMenu, Undo, Item, ItemRemove, Thumb, Grip }
 
     private sealed class Row
     {
@@ -84,6 +84,10 @@ internal sealed class PopupForm : Form
     private readonly WinTimer _topmostTimer = new() { Interval = 3000 };
     private readonly WinTimer _clockTimer = new() { Interval = 30000 };
     private readonly WinTimer _flashTimer = new() { Interval = 230 };
+    private readonly WinTimer _undoTimer = new() { Interval = 8000 };
+    private readonly ContextMenuStrip _clearMenu = new();
+    private List<NotificationItem>? _undoItems;
+    private string _undoText = "";
     private int _flashTicks;
     private bool _flashOn;
 
@@ -129,6 +133,14 @@ internal sealed class PopupForm : Form
         BackColor = Theme.Current.Panel;
 
         BuildItemMenu();
+        BuildClearMenu();
+        _undoTimer.Tick += (_, _) =>
+        {
+            if (Visible && Bounds.Contains(Cursor.Position)) return; // fare üzerindeyse bekle
+            _undoTimer.Stop();
+            _undoItems = null;
+            Invalidate();
+        };
 
         _autoHideTimer.Tick += OnAutoHideTick;
         _topmostTimer.Tick += (_, _) => EnsureTopMost();
@@ -196,6 +208,7 @@ internal sealed class PopupForm : Form
         BackColor = Theme.Current.Panel;
         ApplyWindowChrome();
         ModernMenuRenderer.Apply(_itemMenu);
+        ModernMenuRenderer.Apply(_clearMenu);
         Invalidate();
     }
 
@@ -329,7 +342,7 @@ internal sealed class PopupForm : Form
         yield return (Hit.Collapse, new Rectangle(x, y, size, size), Collapsed ? GDown : GUp,
             Collapsed ? "Genişlet" : "Başlığa küçült");
         x -= size + gap;
-        if (!Collapsed)
+        if (Collapsed && _store.UnreadCount > 0)
             yield return (Hit.ReadAll, new Rectangle(x, y, size, size), GCheckAll, "Tümünü okundu say");
     }
 
@@ -343,6 +356,34 @@ internal sealed class PopupForm : Form
         var all = new Rectangle(S(14), y, wAll, h);
         var un = new Rectangle(all.Right + S(6), y, wUn, h);
         return (all, un);
+    }
+
+    /// <summary>Filtre satırının sağındaki eylemler: "Tümünü okundu say" ve "Sil" menüsü.</summary>
+    private (Rectangle ReadAll, string Label, Rectangle Clear) ActionRects()
+    {
+        int h = S(28);
+        int y = ChipsRect.Y + (ChipsH - h) / 2 - S(2);
+        var clear = new Rectangle(ClientSize.Width - S(12) - h, y, h, h);
+        var (_, un) = ChipRects();
+        int avail = clear.X - S(6) - (un.Right + S(10));
+        int iconW = S(16), pad = S(11);
+
+        foreach (var label in new[] { "Tümünü okundu say", "Okundu say", "" })
+        {
+            int w = label.Length == 0 ? h : TextRenderer.MeasureText(label, _chipFont).Width + iconW + pad * 2;
+            if (w <= avail || label.Length == 0)
+                return (new Rectangle(clear.X - S(6) - w, y, w, h), label, clear);
+        }
+        return (Rectangle.Empty, "", clear);
+    }
+
+    private Rectangle UndoRect()
+    {
+        if (_undoItems == null) return Rectangle.Empty;
+        var fr = FooterRect;
+        int tw = TextRenderer.MeasureText(_undoText, _subFont, Size.Empty, TextFormatFlags.NoPadding).Width;
+        int lw = TextRenderer.MeasureText("Geri al", _appFont, Size.Empty, TextFormatFlags.NoPadding).Width;
+        return new Rectangle(S(14) + tw + S(10), fr.Y + S(4), lw + S(12), fr.Height - S(8));
     }
 
     private string UnreadChipText
@@ -588,11 +629,58 @@ internal sealed class PopupForm : Form
         var (all, un) = ChipRects();
         DrawChip(g, p, all, "Tümü", !_unreadOnly, _hover == Hit.ChipAll);
         DrawChip(g, p, un, UnreadChipText, _unreadOnly, _hover == Hit.ChipUnread);
+        PaintActions(g, p);
 
         using var line = new Pen(p.Line);
         g.SmoothingMode = SmoothingMode.None;
         g.DrawLine(line, 0, ChipsRect.Bottom - 1, ClientSize.Width, ChipsRect.Bottom - 1);
         g.SmoothingMode = SmoothingMode.AntiAlias;
+    }
+
+    private void PaintActions(Graphics g, Palette p)
+    {
+        var (ra, label, clear) = ActionRects();
+        bool enabled = _store.UnreadCount > 0;
+
+        // "Tümünü okundu say": vurgu renginde çerçeveli hap; üzerine gelince dolar
+        if (!ra.IsEmpty)
+        {
+            bool hover = enabled && _hover == Hit.MarkAll;
+            using var path = Glyphs.Pill(new RectangleF(ra.X + 0.5f, ra.Y + 0.5f, ra.Width - 1, ra.Height - 1));
+            if (hover) { using var fb = new SolidBrush(p.Accent); g.FillPath(fb, path); }
+            else if (enabled) { using var sb = new SolidBrush(p.AccentSoft); g.FillPath(sb, path); }
+            using (var pen = new Pen(enabled ? p.Accent : p.Line)) g.DrawPath(pen, path);
+
+            Color fc = hover ? p.AccentText : enabled ? p.Accent : Theme.Mix(p.Muted, p.Panel, 0.35);
+            if (label.Length == 0)
+            {
+                TextRenderer.DrawText(g, GCheck, _glyphFont, ra, fc,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            }
+            else
+            {
+                int iconW = S(16), pad = S(11);
+                var ir = new Rectangle(ra.X + pad - S(1), ra.Y, iconW, ra.Height);
+                TextRenderer.DrawText(g, GCheck, _glyphSmallFont, ir, fc,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                var tr = new Rectangle(ir.Right, ra.Y, ra.Right - pad - ir.Right + S(2), ra.Height);
+                TextRenderer.DrawText(g, label, _chipFont, tr, fc,
+                    TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+            }
+        }
+
+        // Sil menüsü: çöp kutusu ikonu
+        bool ch = _hover == Hit.ClearMenu || _clearMenu.Visible;
+        bool hasItems = _store.Items.Count > 0;
+        using (var path = Glyphs.RoundedRect(new RectangleF(clear.X + 0.5f, clear.Y + 0.5f, clear.Width - 1, clear.Height - 1), S(7)))
+        {
+            if (ch && hasItems) { using var hb = new SolidBrush(Theme.Mix(p.Panel, p.Badge, 0.12)); g.FillPath(hb, path); }
+            using var pen = new Pen(ch && hasItems ? Theme.Mix(p.Line, p.Badge, 0.5) : p.Line);
+            g.DrawPath(pen, path);
+        }
+        TextRenderer.DrawText(g, GDelete, _glyphFont, clear,
+            !hasItems ? Theme.Mix(p.Muted, p.Panel, 0.35) : ch ? p.Badge : p.Muted,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
     }
 
     private void DrawChip(Graphics g, Palette p, Rectangle r, string text, bool selected, bool hover)
@@ -770,10 +858,27 @@ internal sealed class PopupForm : Form
             g.SmoothingMode = SmoothingMode.AntiAlias;
         }
 
-        int total = _store.Items.Count;
-        string text = total == 0 ? "Geçmiş boş" : $"{total} kayıt  ·  sağ tık: seçenekler";
-        TextRenderer.DrawText(g, text, _subFont, new Rectangle(S(14), fr.Y, fr.Width - S(50), fr.Height), p.Muted,
-            TF | TextFormatFlags.VerticalCenter);
+        if (_undoItems != null)
+        {
+            TextRenderer.DrawText(g, _undoText, _subFont, new Rectangle(S(14), fr.Y, fr.Width - S(50), fr.Height), p.Text,
+                TF | TextFormatFlags.VerticalCenter);
+            var ur = UndoRect();
+            if (_hover == Hit.Undo)
+            {
+                using var path = Glyphs.RoundedRect(ur, S(5));
+                using var hb = new SolidBrush(p.AccentSoft);
+                g.FillPath(hb, path);
+            }
+            TextRenderer.DrawText(g, "Geri al", _appFont, ur, p.Accent,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        }
+        else
+        {
+            int total = _store.Items.Count;
+            string text = total == 0 ? "Geçmiş boş" : $"{total} kayıt  ·  sağ tık: seçenekler";
+            TextRenderer.DrawText(g, text, _subFont, new Rectangle(S(14), fr.Y, fr.Width - S(50), fr.Height), p.Muted,
+                TF | TextFormatFlags.VerticalCenter);
+        }
 
         // Boyutlandırma tutamağı: üçgen nokta deseni
         var gr = GripRect;
@@ -797,6 +902,11 @@ internal sealed class PopupForm : Form
         if (Collapsed) return (Hit.None, -1);
 
         if (GripRect.Contains(pt)) return (Hit.Grip, -1);
+        if (_undoItems != null && UndoRect().Contains(pt)) return (Hit.Undo, -1);
+
+        var (ra, _, clearR) = ActionRects();
+        if (!ra.IsEmpty && ra.Contains(pt)) return (_store.UnreadCount > 0 ? Hit.MarkAll : Hit.Drag, -1);
+        if (clearR.Contains(pt)) return (_store.Items.Count > 0 ? Hit.ClearMenu : Hit.Drag, -1);
 
         var (all, un) = ChipRects();
         if (all.Contains(pt)) return (Hit.ChipAll, -1);
@@ -889,6 +999,9 @@ internal sealed class PopupForm : Form
         else if (_hover == Hit.Item && _hoverRow >= 0 && _rows[_hoverRow].Item is { } it)
             tip = $"{it.AppName}  —  {it.ArrivedAt:dd.MM.yyyy HH:mm:ss}{Environment.NewLine}{it.FullText}";
         else if (_hover == Hit.Grip) tip = "Boyutlandır";
+        else if (_hover == Hit.MarkAll) tip = $"{_store.UnreadCount} bildirimi okundu say";
+        else if (_hover == Hit.ClearMenu) tip = "Sil: okunmuşlar, eskiler ya da tümü";
+        else if (_hover == Hit.Undo) tip = "Silinenleri geri getir";
 
         if (tip != _tip)
         {
@@ -974,6 +1087,18 @@ internal sealed class PopupForm : Form
                 break;
             case Hit.ChipAll: _unreadOnly = false; _scroll = 0; Rebuild(); Invalidate(); break;
             case Hit.ChipUnread: _unreadOnly = true; _scroll = 0; Rebuild(); Invalidate(); break;
+            case Hit.MarkAll:
+                _store.MarkAllRead();
+                Acknowledged?.Invoke(this, EventArgs.Empty);
+                break;
+            case Hit.ClearMenu:
+                var cr = ActionRects().Clear;
+                _clearMenu.Show(this, new Point(cr.Right, cr.Bottom + S(4)), ToolStripDropDownDirection.BelowLeft);
+                Invalidate();
+                break;
+            case Hit.Undo:
+                UndoDelete();
+                break;
             case Hit.Item:
                 if (_rows[row].Item is { } it)
                 {
@@ -1001,6 +1126,52 @@ internal sealed class PopupForm : Form
     #endregion
 
     #region Menü
+
+    private void BuildClearMenu()
+    {
+        var read = new ToolStripMenuItem("Okunmuşları sil");
+        read.Click += (_, _) => DeleteWithUndo(i => i.IsRead);
+        var old = new ToolStripMenuItem("Bugünden öncekileri sil");
+        old.Click += (_, _) => DeleteWithUndo(i => i.ArrivedAt.Date < DateTime.Today);
+        var all = new ToolStripMenuItem("Tümünü sil");
+        all.Click += (_, _) => DeleteWithUndo(_ => true);
+
+        _clearMenu.Items.AddRange(new ToolStripItem[] { read, old, new ToolStripSeparator(), all });
+        _clearMenu.Opening += (_, _) =>
+        {
+            int nRead = _store.Items.Count(i => i.IsRead);
+            int nOld = _store.Items.Count(i => i.ArrivedAt.Date < DateTime.Today);
+            int nAll = _store.Items.Count;
+            read.Text = $"Okunmuşları sil  ({nRead})"; read.Enabled = nRead > 0;
+            old.Text = $"Bugünden öncekileri sil  ({nOld})"; old.Enabled = nOld > 0;
+            all.Text = $"Tümünü sil  ({nAll})"; all.Enabled = nAll > 0;
+        };
+        _clearMenu.Closed += (_, _) => Invalidate();
+        ModernMenuRenderer.Apply(_clearMenu);
+    }
+
+    /// <summary>Siler ve alt bilgide birkaç saniye "Geri al" gösterir.</summary>
+    public void DeleteWithUndo(Func<NotificationItem, bool> predicate)
+    {
+        var removed = _store.RemoveWhere(predicate);
+        if (removed.Count == 0) return;
+        _undoItems = removed;
+        _undoText = removed.Count == 1 ? "1 bildirim silindi" : $"{removed.Count} bildirim silindi";
+        _undoTimer.Stop();
+        _undoTimer.Start();
+        Acknowledged?.Invoke(this, EventArgs.Empty);
+        Invalidate();
+    }
+
+    private void UndoDelete()
+    {
+        if (_undoItems == null) return;
+        var items = _undoItems;
+        _undoItems = null;
+        _undoTimer.Stop();
+        _store.Restore(items);
+        Invalidate();
+    }
 
     private void BuildItemMenu()
     {
@@ -1116,7 +1287,7 @@ internal sealed class PopupForm : Form
     private void OnAutoHideTick(object? sender, EventArgs e)
     {
         if (Pinned || !_autoShown) { _autoHideTimer.Stop(); return; }
-        if (Bounds.Contains(Cursor.Position) || _itemMenu.Visible) return;
+        if (Bounds.Contains(Cursor.Position) || _itemMenu.Visible || _clearMenu.Visible) return;
         _autoHideTimer.Stop();
         _autoShown = false;
         Hide();
@@ -1143,7 +1314,7 @@ internal sealed class PopupForm : Form
     protected override void OnDeactivate(EventArgs e)
     {
         base.OnDeactivate(e);
-        if (!Pinned && !_autoShown && Visible && !_itemMenu.Visible)
+        if (!Pinned && !_autoShown && Visible && !_itemMenu.Visible && !_clearMenu.Visible)
         {
             Hide();
             LastDeactivateHide = DateTime.Now;
@@ -1178,6 +1349,8 @@ internal sealed class PopupForm : Form
             _topmostTimer.Dispose();
             _clockTimer.Dispose();
             _flashTimer.Dispose();
+            _undoTimer.Dispose();
+            _clearMenu.Dispose();
             _toolTip.Dispose();
             _itemMenu.Dispose();
             foreach (var f in new[] { _titleFont, _subFont, _appFont, _itemTitleFont, _bodyFont, _groupFont,

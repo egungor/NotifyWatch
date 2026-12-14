@@ -82,26 +82,40 @@ internal sealed class NotificationStore
         }
     }
 
-    public void RemoveWhere(Func<NotificationItem, bool> predicate)
+    /// <summary>Koşulu sağlayanları siler ve silinenleri döndürür (geri alma için).</summary>
+    public List<NotificationItem> RemoveWhere(Func<NotificationItem, bool> predicate)
     {
         var toRemove = _items.Where(predicate).ToList();
-        if (toRemove.Count == 0) return;
+        if (toRemove.Count == 0) return toRemove;
         foreach (var i in toRemove)
         {
             _items.Remove(i);
-            _keys.Remove(i.Key);
             _signatures.Remove(Signature(i));
+            // Anahtar bilerek tutulur: kaynak aynı bildirimi yeniden raporlarsa geri gelmesin
         }
+        OnChanged();
+        return toRemove;
+    }
+
+    /// <summary>Silinen bildirimleri geri koyar (Geri al).</summary>
+    public void Restore(IEnumerable<NotificationItem> items)
+    {
+        bool any = false;
+        foreach (var i in items)
+        {
+            if (_items.Contains(i)) continue;
+            _keys.Add(i.Key);
+            _signatures.Add(Signature(i));
+            _items.Add(i);
+            any = true;
+        }
+        if (!any) return;
+        _items.Sort((a, b) => b.ArrivedAt.CompareTo(a.ArrivedAt));
+        Trim();
         OnChanged();
     }
 
-    public void Clear()
-    {
-        if (_items.Count == 0) return;
-        // Anahtarları bilerek tutuyoruz: kaynak aynı bildirimi tekrar raporlarsa geri gelmesin.
-        _items.Clear();
-        OnChanged();
-    }
+    public List<NotificationItem> Clear() => RemoveWhere(_ => true);
 
     private void Trim()
     {

@@ -15,7 +15,7 @@ internal enum TrayState
 
 /// <summary>
 /// Tray ikonunu çalışma anında çizer:
-///  • Boşta: ince çizgili zil (görev çubuğu açık/koyu temasına göre renk)
+///  • Boşta: içi dolu zil (görev çubuğu açık/koyu temasına göre beyaz ya da koyu)
 ///  • Okunmamış: vurgu renginde dolu zil + kırmızı sayı rozeti ("hap" biçimli, kenarı oyulmuş)
 ///  • Yanıp sönme: vurgu renginde yuvarlak kare üzerinde beyaz zil
 ///  • Duraklatıldı: soluk, üstü çizili zil
@@ -99,7 +99,17 @@ internal sealed class TrayIconRenderer : IDisposable
                 using var clap = Glyphs.Clapper(area);
                 using var pen = new Pen(c, Math.Max(1.15f, 2.0f * unit)) { LineJoin = LineJoin.Round };
                 using var b = new SolidBrush(c);
-                g.DrawPath(pen, bell);
+                if (state == TrayState.Idle)
+                {
+                    // Boşta: içi dolu zil (ince çizgili hali küçük boyutta zor seçiliyordu)
+                    g.FillPath(b, bell);
+                    using var edge = new Pen(c, Math.Max(0.8f, unit));
+                    g.DrawPath(edge, bell);
+                }
+                else
+                {
+                    g.DrawPath(pen, bell);
+                }
                 g.FillPath(b, clap);
 
                 if (state == TrayState.Paused)

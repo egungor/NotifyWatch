@@ -65,6 +65,15 @@ internal sealed class ScreenshotMode : ApplicationContext
                 popup.SetCollapsed(false);
                 popup.CloseForReal();
             }
+            // Silme sonrası "Geri al" çubuğu
+            var undoStore = new NotificationStore(300);
+            FillDemo(undoStore);
+            using (var undo = new PopupForm(undoStore, _settings) { SourceLabel = "Windows API" })
+            {
+                undo.DeleteWithUndo(i => i.IsRead);
+                await Capture(undo, 380, 420, $"popup-undo-{t}.png");
+                undo.CloseForReal();
+            }
             using (var empty = new PopupForm(new NotificationStore(10), _settings) { SourceLabel = "Windows API" })
             {
                 await Capture(empty, 380, 420, $"popup-empty-{t}.png");
