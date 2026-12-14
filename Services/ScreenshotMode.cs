@@ -57,8 +57,8 @@ internal sealed class ScreenshotMode : ApplicationContext
 
             using (var popup = new PopupForm(_store, _settings) { SourceLabel = "Windows API" })
             {
-                await Capture(popup, 380, 560, $"popup-{t}.png");
-                await Capture(popup, 380, 560, $"popup-hover-{t}.png", hoverRow: 2);
+                await Capture(popup, 400, 560, $"popup-{t}.png");
+                await Capture(popup, 400, 560, $"popup-hover-{t}.png", hoverRow: 2);
                 await Capture(popup, 380, 400, $"popup-unread-{t}.png", unreadOnly: true);
                 popup.SetCollapsed(true);
                 await Capture(popup, 380, 56, $"popup-collapsed-{t}.png");

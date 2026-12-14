@@ -370,7 +370,7 @@ internal sealed class PopupForm : Form
 
         foreach (var label in new[] { "Tümünü okundu say", "Okundu say", "" })
         {
-            int w = label.Length == 0 ? h : TextRenderer.MeasureText(label, _chipFont).Width + iconW + pad * 2;
+            int w = label.Length == 0 ? h : TextRenderer.MeasureText(label, _chipFont, Size.Empty, TextFormatFlags.NoPadding).Width + iconW + pad * 2;
             if (w <= avail || label.Length == 0)
                 return (new Rectangle(clear.X - S(6) - w, y, w, h), label, clear);
         }

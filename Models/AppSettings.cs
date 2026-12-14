@@ -45,7 +45,7 @@ public sealed class AppSettings
     public bool PopupCollapsed { get; set; } = false;
     public int? PopupX { get; set; }
     public int? PopupY { get; set; }
-    public int PopupWidth { get; set; } = 380;
+    public int PopupWidth { get; set; } = 400;
     public int PopupHeight { get; set; } = 440;
     public double PopupOpacity { get; set; } = 0.97;
 
