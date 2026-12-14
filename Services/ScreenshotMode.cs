@@ -64,6 +64,21 @@ internal sealed class ScreenshotMode : ApplicationContext
                 Save(popup.RenderPreview(380, 56), $"popup-collapsed-{t}.png");
                 popup.SetCollapsed(false);
             }
+            // Gerçek ekran yolu: pencereyi göster ve ekrandan yakala (GDI metin çizimini olduğu gibi doğrular)
+            using (var live = new PopupForm(_store, _settings) { SourceLabel = "Windows API" })
+            {
+                live.Size = new Size(380, 560);
+                live.Location = new Point(40, 40);
+                live.Show();
+                live.Refresh();
+                await Task.Delay(400);
+                live.Refresh();
+                using var screen = new Bitmap(live.Width, live.Height);
+                using (var g = Graphics.FromImage(screen))
+                    g.CopyFromScreen(live.Location, Point.Empty, live.Size, CopyPixelOperation.SourceCopy | CopyPixelOperation.CaptureBlt);
+                screen.Save(Path.Combine(_dir, $"popup-screen-{t}.png"), ImageFormat.Png);
+                live.CloseForReal();
+            }
             using (var empty = new PopupForm(new NotificationStore(10), _settings) { SourceLabel = "Windows API" })
                 Save(empty.RenderPreview(380, 420), $"popup-empty-{t}.png");
 
