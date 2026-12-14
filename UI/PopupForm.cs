@@ -286,18 +286,17 @@ internal sealed class PopupForm : Form
         Close();
     }
 
-    /// <summary>Ekran görüntüsü modu için: pencereyi göstermeden verilen boyutta çizer.</summary>
-    public Bitmap RenderPreview(int widthDip, int heightDip, bool unreadOnly = false, int hoverRow = -1)
+    /// <summary>Ekran görüntüsü modu için: boyutu, filtreyi ve "fare üzerinde" durumunu ayarlar.</summary>
+    public void PreparePreview(int width, int height, bool unreadOnly = false, int hoverRow = -1)
     {
-        Size = new Size(S(widthDip), S(heightDip));
+        Opacity = 1.0;
+        Size = new Size(width, height);
         _unreadOnly = unreadOnly;
+        _scroll = 0;
         Rebuild();
         _hover = hoverRow >= 0 ? Hit.Item : Hit.None;
         _hoverRow = hoverRow;
-        var bmp = new Bitmap(ClientSize.Width, ClientSize.Height, System.Drawing.Imaging.PixelFormat.Format24bppRgb);
-        using (var g = Graphics.FromImage(bmp)) PaintAll(g);
-        _hover = Hit.None; _hoverRow = -1;
-        return bmp;
+        Invalidate();
     }
 
     #endregion

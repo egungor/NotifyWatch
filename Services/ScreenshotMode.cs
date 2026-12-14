@@ -57,31 +57,19 @@ internal sealed class ScreenshotMode : ApplicationContext
 
             using (var popup = new PopupForm(_store, _settings) { SourceLabel = "Windows API" })
             {
-                Save(popup.RenderPreview(380, 560), $"popup-{t}.png");
-                Save(popup.RenderPreview(380, 560, hoverRow: 2), $"popup-hover-{t}.png");
-                Save(popup.RenderPreview(380, 400, unreadOnly: true), $"popup-unread-{t}.png");
+                await Capture(popup, 380, 560, $"popup-{t}.png");
+                await Capture(popup, 380, 560, $"popup-hover-{t}.png", hoverRow: 2);
+                await Capture(popup, 380, 400, $"popup-unread-{t}.png", unreadOnly: true);
                 popup.SetCollapsed(true);
-                Save(popup.RenderPreview(380, 56), $"popup-collapsed-{t}.png");
+                await Capture(popup, 380, 56, $"popup-collapsed-{t}.png");
                 popup.SetCollapsed(false);
-            }
-            // Gerçek ekran yolu: pencereyi göster ve ekrandan yakala (GDI metin çizimini olduğu gibi doğrular)
-            using (var live = new PopupForm(_store, _settings) { SourceLabel = "Windows API" })
-            {
-                live.Opacity = 1.0;
-                live.Size = new Size(380, 560);
-                live.Location = new Point(40, 40);
-                live.Show();
-                live.Refresh();
-                await Task.Delay(400);
-                live.Refresh();
-                using var screen = new Bitmap(live.Width, live.Height);
-                using (var g = Graphics.FromImage(screen))
-                    g.CopyFromScreen(live.Location, Point.Empty, live.Size, CopyPixelOperation.SourceCopy);
-                screen.Save(Path.Combine(_dir, $"popup-screen-{t}.png"), ImageFormat.Png);
-                live.CloseForReal();
+                popup.CloseForReal();
             }
             using (var empty = new PopupForm(new NotificationStore(10), _settings) { SourceLabel = "Windows API" })
-                Save(empty.RenderPreview(380, 420), $"popup-empty-{t}.png");
+            {
+                await Capture(empty, 380, 420, $"popup-empty-{t}.png");
+                empty.CloseForReal();
+            }
 
             Log($"popup {t} tamam");
         }
@@ -146,9 +134,19 @@ internal sealed class ScreenshotMode : ApplicationContext
         w.Close();
     }
 
-    private void Save(Bitmap bmp, string name)
+    /// <summary>Popup'ı ekranda gösterip ekrandan yakalar (gerçek çizim yolu).</summary>
+    private async Task Capture(PopupForm popup, int w, int h, string name, bool unreadOnly = false, int hoverRow = -1)
     {
-        using (bmp) bmp.Save(Path.Combine(_dir, name), ImageFormat.Png);
+        popup.Location = new Point(40, 40);
+        if (!popup.Visible) popup.Show();
+        popup.PreparePreview(w, h, unreadOnly, hoverRow);
+        popup.Refresh();
+        await Task.Delay(350);
+        popup.Refresh();
+        using var bmp = new Bitmap(popup.Width, popup.Height);
+        using (var g = Graphics.FromImage(bmp))
+            g.CopyFromScreen(popup.Location, Point.Empty, popup.Size, CopyPixelOperation.SourceCopy);
+        bmp.Save(Path.Combine(_dir, name), ImageFormat.Png);
     }
 
     private static void FillDemo(NotificationStore store)
