@@ -12,6 +12,13 @@ public enum SourceMode
     Database
 }
 
+public enum ThemeMode
+{
+    System,
+    Dark,
+    Light
+}
+
 public enum FilterMode
 {
     All,
@@ -40,7 +47,11 @@ public sealed class AppSettings
     public int? PopupY { get; set; }
     public int PopupWidth { get; set; } = 380;
     public int PopupHeight { get; set; } = 440;
-    public double PopupOpacity { get; set; } = 0.96;
+    public double PopupOpacity { get; set; } = 0.97;
+
+    public ThemeMode Theme { get; set; } = ThemeMode.System;
+    /// <summary>Theme.AccentHex dizisindeki sıra (0 = turuncu).</summary>
+    public int Accent { get; set; } = 0;
 
     public int MaxItems { get; set; } = 300;
 

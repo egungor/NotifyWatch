@@ -1,0 +1,210 @@
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+using NotifyWatch.Services;
+
+namespace NotifyWatch.UI;
+
+/// <summary>Ayarlar penceresinin programla konuştuğu yüz (TrayAppContext uygular).</summary>
+internal interface ISettingsHost
+{
+    /// <summary>settings.html'e gönderilecek durum nesnesi ("type":"state" alanı bu sınıfta eklenir).</summary>
+    Dictionary<string, object?> BuildSettingsState();
+    void ApplySetting(string key, JsonElement value);
+    void SetStartup(bool enabled);
+    void SetPaused(bool paused);
+    void SetFilterApps(List<string> apps);
+    void RunAction(string name);
+}
+
+/// <summary>
+/// WebView2 ile settings.html'i gösteren modern ayarlar penceresi (stm32-desk-dashboard ADR-011 ile aynı yaklaşım).
+/// Ayarlar değişir değişmez uygulanır; "Kaydet" düğmesi yoktur.
+/// </summary>
+internal sealed class SettingsWindow : Form
+{
+    [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+    private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20, DWMWA_USE_IMMERSIVE_DARK_MODE_OLD = 19, DWMWA_CAPTION_COLOR = 35;
+
+    public static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    private readonly ISettingsHost _host;
+    private readonly WebView2 _web;
+    private readonly TaskCompletionSource<bool> _ready = new();
+    private bool _webReady;
+    private string? _page;
+
+    /// <summary>WebView2 başlatılamazsa (çalışma zamanı yoksa) tetiklenir; çağıran yedek pencereyi açar.</summary>
+    public event EventHandler<Exception>? InitializationFailed;
+
+    public Task<bool> Ready => _ready.Task;
+
+    public SettingsWindow(ISettingsHost host)
+    {
+        _host = host;
+        float scale = DeviceDpi / 96f;
+
+        Text = "NotifyWatch – Ayarlar";
+        StartPosition = FormStartPosition.CenterScreen;
+        Size = new Size((int)(1000 * scale), (int)(700 * scale));
+        MinimumSize = new Size((int)(820 * scale), (int)(540 * scale));
+        BackColor = Theme.Current.Bg;
+        ShowInTaskbar = true;
+
+        using (var bmp = TrayIconRenderer.Render(32, TrayState.Blink, 0, false, Theme.Current.Accent))
+            Icon = TrayIconRenderer.ToIcon(bmp);
+
+        _web = new WebView2
+        {
+            Dock = DockStyle.Fill,
+            DefaultBackgroundColor = Theme.Current.Bg
+        };
+        Controls.Add(_web);
+
+        Theme.Changed += OnThemeChanged;
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        ApplyTitleBar();
+    }
+
+    protected override async void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        try
+        {
+            var dataDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NotifyWatch", "WebView2");
+            var env = await CoreWebView2Environment.CreateAsync(null, dataDir);
+            await _web.EnsureCoreWebView2Async(env);
+
+            var s = _web.CoreWebView2.Settings;
+            s.AreDevToolsEnabled = false;
+            s.AreDefaultContextMenusEnabled = false;
+            s.IsStatusBarEnabled = false;
+            s.IsZoomControlEnabled = false;
+            s.AreBrowserAcceleratorKeysEnabled = false;
+
+            _web.CoreWebView2.WebMessageReceived += OnWebMessage;
+            _web.CoreWebView2.NavigateToString(LoadHtml());
+        }
+        catch (Exception ex)
+        {
+            _ready.TrySetResult(false);
+            InitializationFailed?.Invoke(this, ex);
+            BeginInvoke(Close);
+        }
+    }
+
+    private static string LoadHtml()
+    {
+        var asm = Assembly.GetExecutingAssembly();
+        var name = asm.GetManifestResourceNames().First(n => n.EndsWith("settings.html", StringComparison.OrdinalIgnoreCase));
+        using var stream = asm.GetManifestResourceStream(name)!;
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+
+    private void OnWebMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(e.WebMessageAsJson);
+            var root = doc.RootElement;
+            string type = root.GetProperty("type").GetString() ?? "";
+            switch (type)
+            {
+                case "ready":
+                    _webReady = true;
+                    PushState();
+                    _ready.TrySetResult(true);
+                    break;
+                case "page":
+                    _page = root.GetProperty("value").GetString();
+                    break;
+                case "set":
+                    _host.ApplySetting(root.GetProperty("key").GetString() ?? "", root.GetProperty("value").Clone());
+                    break;
+                case "startup":
+                    _host.SetStartup(root.GetProperty("value").GetBoolean());
+                    PushState();
+                    break;
+                case "pause":
+                    _host.SetPaused(root.GetProperty("value").GetBoolean());
+                    break;
+                case "filterApps":
+                    var list = root.GetProperty("value").EnumerateArray()
+                        .Select(x => x.GetString() ?? "").Where(x => x.Length > 0).ToList();
+                    _host.SetFilterApps(list);
+                    break;
+                case "action":
+                    _host.RunAction(root.GetProperty("name").GetString() ?? "");
+                    break;
+            }
+        }
+        catch
+        {
+            // Bozuk mesajı yoksay
+        }
+    }
+
+    /// <summary>Güncel durumu sayfaya gönderir. page verilirse o sayfa açılır.</summary>
+    public void PushState(string? page = null)
+    {
+        if (!_webReady || _web.CoreWebView2 == null || IsDisposed) return;
+        var state = _host.BuildSettingsState();
+        state["type"] = "state";
+        state["page"] = page;
+        _web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(state, JsonOptions));
+    }
+
+    /// <summary>Ekran görüntüsü modu: sayfanın görüntüsünü PNG olarak kaydeder.</summary>
+    public async Task CaptureAsync(string path)
+    {
+        if (_web.CoreWebView2 == null) return;
+        await using var fs = File.Create(path);
+        await _web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, fs);
+    }
+
+    private void OnThemeChanged(object? sender, EventArgs e)
+    {
+        if (IsDisposed) return;
+        BackColor = Theme.Current.Bg;
+        _web.DefaultBackgroundColor = Theme.Current.Bg;
+        ApplyTitleBar();
+        PushState(_page);
+    }
+
+    private void ApplyTitleBar()
+    {
+        if (!IsHandleCreated) return;
+        try
+        {
+            int dark = Theme.Current.IsDark ? 1 : 0;
+            if (DwmSetWindowAttribute(Handle, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int)) != 0)
+                DwmSetWindowAttribute(Handle, DWMWA_USE_IMMERSIVE_DARK_MODE_OLD, ref dark, sizeof(int));
+
+            if (Environment.OSVersion.Version.Build >= 22000)
+            {
+                var c = Theme.Current.Panel;
+                int colorRef = c.R | (c.G << 8) | (c.B << 16);
+                DwmSetWindowAttribute(Handle, DWMWA_CAPTION_COLOR, ref colorRef, sizeof(int));
+            }
+        }
+        catch { }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) Theme.Changed -= OnThemeChanged;
+        base.Dispose(disposing);
+    }
+}

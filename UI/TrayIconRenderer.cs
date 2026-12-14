@@ -5,95 +5,161 @@ using System.Runtime.InteropServices;
 
 namespace NotifyWatch.UI;
 
+internal enum TrayState
+{
+    Idle,
+    Unread,
+    Blink,
+    Paused
+}
+
 /// <summary>
-/// Tray ikonunu çalışma anında çizer: zil + okunmamış sayısı rozeti + yanıp sönme vurgusu.
-/// Üretilen ikonlar önbelleklenir.
+/// Tray ikonunu çalışma anında çizer:
+///  • Boşta: ince çizgili zil (görev çubuğu açık/koyu temasına göre renk)
+///  • Okunmamış: vurgu renginde dolu zil + kırmızı sayı rozeti ("hap" biçimli, kenarı oyulmuş)
+///  • Yanıp sönme: vurgu renginde yuvarlak kare üzerinde beyaz zil
+///  • Duraklatıldı: soluk, üstü çizili zil
 /// </summary>
 internal sealed class TrayIconRenderer : IDisposable
 {
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool DestroyIcon(IntPtr hIcon);
 
-    private readonly Dictionary<(int Count, bool Highlight, bool Paused), Icon> _cache = new();
-    private readonly int _size = Math.Max(16, SystemInformation.SmallIconSize.Width);
+    private readonly Dictionary<string, Icon> _cache = new();
 
-    public Icon Get(int unread, bool highlight, bool paused)
+    public static int IconSize => Math.Max(16, SystemInformation.SmallIconSize.Width);
+
+    public Icon Get(TrayState state, int unread)
     {
-        var key = (Math.Clamp(unread, 0, 10), highlight, paused);
+        bool lightTaskbar = Theme.TaskbarLight;
+        var accent = Theme.AccentFor(SettingsAccent, dark: true);
+        int count = Math.Clamp(unread, 0, 10);
+        string key = $"{state}|{count}|{lightTaskbar}|{accent.ToArgb()}|{IconSize}";
         if (_cache.TryGetValue(key, out var icon)) return icon;
 
-        icon = Render(key.Item1, highlight, paused);
+        using var bmp = Render(IconSize, state, count, lightTaskbar, accent);
+        icon = ToIcon(bmp);
         _cache[key] = icon;
         return icon;
     }
 
-    private Icon Render(int count, bool highlight, bool paused)
+    /// <summary>TrayAppContext ayarlardan günceller.</summary>
+    public int SettingsAccent { get; set; }
+
+    public void ClearCache()
     {
-        int s = _size;
-        float f = s;
+        foreach (var i in _cache.Values) i.Dispose();
+        _cache.Clear();
+    }
 
-        using var bmp = new Bitmap(s, s, PixelFormat.Format32bppArgb);
-        using (var g = Graphics.FromImage(bmp))
+    public static Bitmap Render(int s, TrayState state, int count, bool lightTaskbar, Color accent)
+    {
+        var bmp = new Bitmap(s, s, PixelFormat.Format32bppArgb);
+        using var g = Graphics.FromImage(bmp);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+        g.Clear(Color.Transparent);
+
+        Color fg = lightTaskbar ? Theme.Hex("#1d2430") : Theme.Hex("#e8ebf0");
+        bool hasBadge = count > 0;
+        float box = hasBadge ? s * 0.84f : s;
+        var area = new RectangleF(0, s - box, box, box);
+        float unit = box / 24f;
+
+        switch (state)
         {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-            g.Clear(Color.Transparent);
-
-            if (highlight)
+            case TrayState.Blink:
             {
-                using var bg = new SolidBrush(Color.FromArgb(255, 255, 128, 0));
-                g.FillEllipse(bg, 0, 0, f - 1, f - 1);
+                using (var tile = Glyphs.RoundedRect(area, box * 0.24f))
+                using (var b = new SolidBrush(accent))
+                    g.FillPath(b, tile);
+                var inner = new RectangleF(area.X + box * 0.13f, area.Y + box * 0.11f, box * 0.74f, box * 0.74f);
+                using var bell = Glyphs.Bell(inner);
+                using var clap = Glyphs.Clapper(inner);
+                g.FillPath(Brushes.White, bell);
+                g.FillPath(Brushes.White, clap);
+                break;
             }
-
-            Color fill = paused ? Color.FromArgb(140, 140, 140)
-                : highlight ? Color.White
-                : count > 0 ? Color.FromArgb(255, 205, 50)
-                : Color.FromArgb(230, 230, 230);
-
-            using (var path = BellPath(f))
-            using (var brush = new SolidBrush(fill))
-            using (var pen = new Pen(Color.FromArgb(70, 70, 70), Math.Max(1f, f / 16f)))
+            case TrayState.Unread:
             {
-                g.FillPath(brush, path);
-                g.DrawPath(pen, path);
-                g.FillEllipse(brush, f * 0.40f, f * 0.74f, f * 0.20f, f * 0.16f);
-                g.DrawEllipse(pen, f * 0.40f, f * 0.74f, f * 0.20f, f * 0.16f);
+                using var bell = Glyphs.Bell(area);
+                using var clap = Glyphs.Clapper(area);
+                using var b = new SolidBrush(accent);
+                using var edge = new Pen(accent, Math.Max(0.8f, unit));
+                g.FillPath(b, bell);
+                g.DrawPath(edge, bell);
+                g.FillPath(b, clap);
+                break;
             }
-
-            if (paused)
+            default:
             {
-                using var slash = new Pen(Color.FromArgb(220, 40, 40), Math.Max(1.5f, f / 9f));
-                g.DrawLine(slash, f * 0.12f, f * 0.12f, f * 0.88f, f * 0.88f);
-            }
+                Color c = state == TrayState.Paused ? Theme.Mix(fg, lightTaskbar ? Color.White : Color.Black, 0.35) : fg;
+                using var bell = Glyphs.Bell(area);
+                using var clap = Glyphs.Clapper(area);
+                using var pen = new Pen(c, Math.Max(1.15f, 2.0f * unit)) { LineJoin = LineJoin.Round };
+                using var b = new SolidBrush(c);
+                g.DrawPath(pen, bell);
+                g.FillPath(b, clap);
 
-            if (count > 0)
-            {
-                float d = f * 0.60f;
-                var badge = new RectangleF(f - d, 0, d, d);
-                using var red = new SolidBrush(Color.FromArgb(232, 17, 35));
-                using var border = new Pen(Color.White, Math.Max(1f, f / 20f));
-                g.FillEllipse(red, badge);
-                g.DrawEllipse(border, badge);
-
-                string text = count >= 10 ? "9+" : count.ToString();
-                float px = text.Length == 1 ? d * 0.78f : d * 0.58f;
-                using var font = new Font("Segoe UI", px, FontStyle.Bold, GraphicsUnit.Pixel);
-                using var sf = new StringFormat
+                if (state == TrayState.Paused)
                 {
-                    Alignment = StringAlignment.Center,
-                    LineAlignment = StringAlignment.Center
-                };
-                var textRect = badge;
-                textRect.Offset(0, f * 0.02f);
-                g.DrawString(text, font, Brushes.White, textRect, sf);
+                    var p1 = new PointF(area.X + 3 * unit, area.Y + 3 * unit);
+                    var p2 = new PointF(area.X + 21 * unit, area.Y + 21 * unit);
+                    // Çizginin altını oy, sonra çiz → net bir "kapalı" işareti
+                    g.CompositingMode = CompositingMode.SourceCopy;
+                    using (var cut = new Pen(Color.Transparent, Math.Max(2.5f, 4.6f * unit)))
+                        g.DrawLine(cut, p1, p2);
+                    g.CompositingMode = CompositingMode.SourceOver;
+                    using var slash = new Pen(c, Math.Max(1.15f, 2.0f * unit)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+                    g.DrawLine(slash, p1, p2);
+                }
+                break;
             }
         }
 
+        if (hasBadge) DrawBadge(g, s, count);
+        return bmp;
+    }
+
+    private static void DrawBadge(Graphics g, int s, int count)
+    {
+        string text = count >= 10 ? "9+" : count.ToString();
+        float h = Math.Max(8f, s * 0.52f);
+        float w = text.Length == 1 ? h : h * 1.38f;
+        var r = new RectangleF(s - w, 0, w, h);
+
+        // Rozetin çevresini oy (zilden ayrılsın)
+        float m = Math.Max(1f, s / 14f);
+        g.CompositingMode = CompositingMode.SourceCopy;
+        using (var hole = Glyphs.Pill(RectangleF.Inflate(r, m, m)))
+        using (var clear = new SolidBrush(Color.Transparent))
+            g.FillPath(clear, hole);
+        g.CompositingMode = CompositingMode.SourceOver;
+
+        using (var pill = Glyphs.Pill(r))
+        using (var red = new SolidBrush(Theme.Hex("#e5484d")))
+            g.FillPath(red, pill);
+
+        float px = h * (text.Length == 1 ? 0.80f : 0.70f);
+        using var font = new Font("Segoe UI", px, FontStyle.Bold, GraphicsUnit.Pixel);
+        using var sf = new StringFormat(StringFormat.GenericTypographic)
+        {
+            Alignment = StringAlignment.Center,
+            LineAlignment = StringAlignment.Center
+        };
+        var tr = r;
+        tr.Offset(0, h * 0.02f);
+        g.DrawString(text, font, Brushes.White, tr, sf);
+    }
+
+    public static Icon ToIcon(Bitmap bmp)
+    {
         IntPtr h = bmp.GetHicon();
         try
         {
             using var tmp = Icon.FromHandle(h);
-            return (Icon)tmp.Clone(); // Klon kendi handle'ına sahip olur
+            return (Icon)tmp.Clone();
         }
         finally
         {
@@ -101,21 +167,5 @@ internal sealed class TrayIconRenderer : IDisposable
         }
     }
 
-    private static GraphicsPath BellPath(float f)
-    {
-        var p = new GraphicsPath();
-        // Kubbe (üst yarım elips), sonra genişleyen etek
-        p.AddArc(f * 0.22f, f * 0.10f, f * 0.56f, f * 0.62f, 180, 180);
-        p.AddLine(f * 0.78f, f * 0.41f, f * 0.88f, f * 0.76f);
-        p.AddLine(f * 0.88f, f * 0.76f, f * 0.12f, f * 0.76f);
-        p.AddLine(f * 0.12f, f * 0.76f, f * 0.22f, f * 0.41f);
-        p.CloseFigure();
-        return p;
-    }
-
-    public void Dispose()
-    {
-        foreach (var icon in _cache.Values) icon.Dispose();
-        _cache.Clear();
-    }
+    public void Dispose() => ClearCache();
 }

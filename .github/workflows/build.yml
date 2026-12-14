@@ -39,6 +39,15 @@ jobs:
           -p:IncludeNativeLibrariesForSelfExtract=true
           -o out/framework-dependent
 
+      - name: Ekran görüntüleri (tasarım doğrulama)
+        shell: pwsh
+        run: |
+          $shots = Join-Path $PWD 'shots'
+          $p = Start-Process -FilePath out/self-contained/NotifyWatch.exe -ArgumentList '--screenshots', "`"$shots`"" -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Warning 'Ekran görüntüsü modu zaman aşımına uğradı' }
+          if (Test-Path "$shots/screenshots.log") { Get-Content "$shots/screenshots.log" }
+          Get-ChildItem $shots -Filter *.png | Format-Table Name, Length
+
       - uses: actions/upload-artifact@v4
         with:
           name: NotifyWatch-win-x64-self-contained
@@ -64,5 +73,11 @@ jobs:
           - **NotifyWatch-win-x64.exe**: tek dosya, kurulum gerektirmez (.NET dahil).
           - **NotifyWatch-win-x64-net8-runtime.exe**: küçük sürüm; .NET 8 Desktop Runtime kurulu olmalı.
           "@
-          gh release create latest NotifyWatch-win-x64.exe NotifyWatch-win-x64-net8-runtime.exe `
+          $previews = @()
+          if (Test-Path shots) {
+            Get-ChildItem shots -Filter *.png | ForEach-Object {
+              $dst = "preview-$($_.Name)"; Copy-Item $_.FullName $dst; $previews += $dst
+            }
+          }
+          gh release create latest NotifyWatch-win-x64.exe NotifyWatch-win-x64-net8-runtime.exe @previews `
             --title "NotifyWatch (son derleme)" --notes $notes --prerelease --target $env:GITHUB_SHA

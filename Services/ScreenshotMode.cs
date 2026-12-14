@@ -1,0 +1,191 @@
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Text.Json;
+using NotifyWatch.Models;
+using NotifyWatch.UI;
+using WinTimer = System.Windows.Forms.Timer;
+
+namespace NotifyWatch.Services;
+
+/// <summary>
+/// "NotifyWatch.exe --screenshots &lt;klasör&gt;" : örnek verilerle popup, tray ikonları ve ayarlar sayfalarının
+/// PNG görüntülerini üretip çıkar. CI'da tasarımı doğrulamak ve README görselleri için kullanılır.
+/// Gerçek ayarlara/geçmişe dokunmaz.
+/// </summary>
+internal sealed class ScreenshotMode : ApplicationContext
+{
+    private readonly string _dir;
+    private readonly AppSettings _settings = new() { PopupPinned = true, Filter = FilterMode.ExceptListed, FilterApps = new() { "Outlook" } };
+    private readonly NotificationStore _store = new(300);
+    private readonly WinTimer _start = new() { Interval = 100 };
+    private readonly WinTimer _watchdog = new() { Interval = 120_000 };
+
+    public static void Run(string dir)
+    {
+        Application.Run(new ScreenshotMode(dir));
+    }
+
+    private ScreenshotMode(string dir)
+    {
+        _dir = Path.GetFullPath(dir);
+        Directory.CreateDirectory(_dir);
+        Theme.Initialize(_settings);
+        FillDemo(_store);
+
+        _watchdog.Tick += (_, _) => { Log("zaman aşımı"); ExitThread(); };
+        _watchdog.Start();
+        _start.Tick += async (_, _) =>
+        {
+            _start.Stop();
+            try { await RunAll(); }
+            catch (Exception ex) { Log("HATA: " + ex); }
+            ExitThread();
+        };
+        _start.Start();
+    }
+
+    private void Log(string s) => File.AppendAllText(Path.Combine(_dir, "screenshots.log"), s + Environment.NewLine);
+
+    private async Task RunAll()
+    {
+        foreach (var mode in new[] { ThemeMode.Dark, ThemeMode.Light })
+        {
+            _settings.Theme = mode;
+            _settings.Accent = mode == ThemeMode.Dark ? 0 : 1;
+            Theme.Refresh();
+            string t = mode == ThemeMode.Dark ? "dark" : "light";
+
+            using (var popup = new PopupForm(_store, _settings) { SourceLabel = "Windows API" })
+            {
+                Save(popup.RenderPreview(380, 560), $"popup-{t}.png");
+                Save(popup.RenderPreview(380, 560, hoverRow: 2), $"popup-hover-{t}.png");
+                Save(popup.RenderPreview(380, 400, unreadOnly: true), $"popup-unread-{t}.png");
+                popup.SetCollapsed(true);
+                Save(popup.RenderPreview(380, 56), $"popup-collapsed-{t}.png");
+                popup.SetCollapsed(false);
+            }
+            using (var empty = new PopupForm(new NotificationStore(10), _settings) { SourceLabel = "Windows API" })
+                Save(empty.RenderPreview(380, 420), $"popup-empty-{t}.png");
+
+            Log($"popup {t} tamam");
+        }
+
+        SaveTraySheet();
+        Log("tray tamam");
+
+        await CaptureSettings();
+    }
+
+    private void SaveTraySheet()
+    {
+        int[] sizes = { 16, 20, 24, 32 };
+        var states = new (TrayState State, int Count)[]
+        {
+            (TrayState.Idle, 0), (TrayState.Unread, 3), (TrayState.Unread, 12), (TrayState.Blink, 3), (TrayState.Paused, 0), (TrayState.Paused, 2)
+        };
+        const int zoom = 5, cell = 40;
+        foreach (var light in new[] { false, true })
+        {
+            using var sheet = new Bitmap(states.Length * cell * zoom, sizes.Length * cell * zoom);
+            using (var g = Graphics.FromImage(sheet))
+            {
+                g.Clear(light ? Theme.Hex("#eef0f2") : Theme.Hex("#1f2125"));
+                g.InterpolationMode = InterpolationMode.NearestNeighbor;
+                g.PixelOffsetMode = PixelOffsetMode.Half;
+                for (int r = 0; r < sizes.Length; r++)
+                for (int c = 0; c < states.Length; c++)
+                {
+                    int s = sizes[r];
+                    using var icon = TrayIconRenderer.Render(s, states[c].State, states[c].Count, light, Theme.AccentFor(0, true));
+                    g.DrawImage(icon, new Rectangle(c * cell * zoom + (cell - s) * zoom / 2, r * cell * zoom + (cell - s) * zoom / 2, s * zoom, s * zoom));
+                }
+            }
+            sheet.Save(Path.Combine(_dir, $"tray-icons-{(light ? "light" : "dark")}.png"), ImageFormat.Png);
+        }
+    }
+
+    private async Task CaptureSettings()
+    {
+        var host = new DemoHost(_settings, _store);
+        using var w = new SettingsWindow(host) { StartPosition = FormStartPosition.Manual, Location = new Point(0, 0) };
+        w.InitializationFailed += (_, ex) => Log("WebView2 açılamadı: " + ex.Message);
+        w.Show();
+        var ok = await Task.WhenAny(w.Ready, Task.Delay(30000)) == w.Ready && w.Ready.Result;
+        if (!ok) { Log("ayarlar sayfası hazır olmadı"); return; }
+
+        foreach (var mode in new[] { ThemeMode.Dark, ThemeMode.Light })
+        {
+            _settings.Theme = mode;
+            _settings.Accent = mode == ThemeMode.Dark ? 0 : 1;
+            Theme.Refresh();
+            string t = mode == ThemeMode.Dark ? "dark" : "light";
+            foreach (var page in new[] { "general", "alerts", "popup", "look", "apps", "about" })
+            {
+                w.PushState(page);
+                await Task.Delay(500);
+                await w.CaptureAsync(Path.Combine(_dir, $"settings-{page}-{t}.png"));
+            }
+        }
+        Log("ayarlar tamam");
+        w.Close();
+    }
+
+    private void Save(Bitmap bmp, string name)
+    {
+        using (bmp) bmp.Save(Path.Combine(_dir, name), ImageFormat.Png);
+    }
+
+    private static void FillDemo(NotificationStore store)
+    {
+        var now = DateTime.Now;
+        NotificationItem N(string app, string id, string title, string body, TimeSpan ago, bool read) => new()
+        {
+            Key = Guid.NewGuid().ToString("N"), AppId = id, AppName = app, Title = title, Body = body,
+            ArrivedAt = now - ago, IsRead = read
+        };
+        var items = new[]
+        {
+            N("Microsoft Teams", "MSTeams_8wekyb3d8bbwe!MSTeams", "Ayşe Yılmaz", "Toplantıyı 15:30'a alabilir miyiz? Sunum dosyasını da kanala yükledim.", TimeSpan.FromMinutes(0.5), false),
+            N("Outlook", "Microsoft.Office.OUTLOOK.EXE.15", "Sprint 42 planlama", "Yarın 10:00 – Toplantı odası 3. Gündem: kapasite, öncelikler ve sürüm takvimi.", TimeSpan.FromMinutes(6), false),
+            N("WhatsApp", "5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App", "Ev", "Akşam ekmek alır mısın? 🙂", TimeSpan.FromMinutes(23), false),
+            N("Google Chrome", "Chrome", "GitHub", "egungor/NotifyWatch: Build #12 başarılı", TimeSpan.FromHours(2), true),
+            N("Windows Güvenlik", "Microsoft.Windows.SecurityHealth", "Virüs ve tehdit koruması", "Tarama tamamlandı. Tehdit bulunamadı.", TimeSpan.FromHours(5), true),
+            N("Microsoft Teams", "MSTeams_8wekyb3d8bbwe!MSTeams", "Mehmet Kaya", "Dünkü hata kaydını inceledim, düzeltme PR'ı hazır.", TimeSpan.FromHours(26), true),
+            N("Outlook", "Microsoft.Office.OUTLOOK.EXE.15", "Fatura hazır", "Kasım ayı faturanız görüntülenmeye hazır.", TimeSpan.FromHours(30), true),
+            N("Spotify", "Spotify", "Yeni çalma listesi", "Haftalık keşif listen güncellendi.", TimeSpan.FromDays(4), true),
+        };
+        foreach (var i in items) store.RememberApp(i.AppId, i.AppName);
+        store.AddRange(items);
+    }
+
+    /// <summary>Ekran görüntüleri için sahte ayar yüzü.</summary>
+    private sealed class DemoHost : ISettingsHost
+    {
+        private readonly AppSettings _s;
+        private readonly NotificationStore _store;
+        public DemoHost(AppSettings s, NotificationStore store) { _s = s; _store = store; }
+
+        public Dictionary<string, object?> BuildSettingsState() => new()
+        {
+            ["dark"] = Theme.Current.IsDark,
+            ["accentColor"] = Theme.ToHex(Theme.Current.Accent),
+            ["startup"] = true,
+            ["version"] = TrayAppContext.Version,
+            ["dataDir"] = @"C:\Users\Ercan\AppData\Roaming\NotifyWatch",
+            ["status"] = new { ok = true, source = "Windows API", paused = false },
+            ["stats"] = new { total = _store.Items.Count, unread = _store.UnreadCount },
+            ["s"] = _s,
+            ["apps"] = _store.KnownApps.Select(kv => new
+            {
+                id = kv.Key, name = kv.Value,
+                count = _store.Items.Count(i => i.AppId == kv.Key)
+            }).OrderByDescending(a => a.count).ToList()
+        };
+
+        public void ApplySetting(string key, JsonElement value) { }
+        public void SetStartup(bool enabled) { }
+        public void SetPaused(bool paused) { }
+        public void SetFilterApps(List<string> apps) { }
+        public void RunAction(string name) { }
+    }
+}
