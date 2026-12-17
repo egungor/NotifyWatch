@@ -52,6 +52,8 @@ Gereksinim: Windows 10 1809+ ve [.NET 8 SDK](https://dotnet.microsoft.com/downlo
 Ayarlar penceresi **Microsoft Edge WebView2 Runtime** kullanır (Windows 11'de ve güncel Windows 10'da hazır gelir). Yoksa klasik ayarlar penceresi açılır.
 
 Hazır exe: [Releases → latest](https://github.com/egungor/NotifyWatch/releases/tag/latest) (her `main` push'unda GitHub Actions derler).
+Dosya adları sürümü içerir: `NotifyWatch-<sürüm>-win-x64.exe` (kurulumsuz) ve `NotifyWatch-<sürüm>-win-x64-net8-runtime.exe`.
+Sürüm numarası `NotifyWatch.csproj` içindeki `<Version>` alanından gelir; her sürüm ayrıca `v<sürüm>` adlı kalıcı bir release olarak saklanır.
 
 Ekran görüntülerini üretmek için: `NotifyWatch.exe --screenshots <klasör>` (örnek verilerle; gerçek ayarlara dokunmaz).
 

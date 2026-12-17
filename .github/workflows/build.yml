@@ -15,6 +15,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Sürümü oku (NotifyWatch.csproj <Version>)
+        shell: pwsh
+        run: |
+          $ver = (Select-Xml -Path NotifyWatch.csproj -XPath '//Version').Node.InnerText.Trim()
+          if (-not $ver) { Write-Error 'csproj içinde <Version> bulunamadı'; exit 1 }
+          "VERSION=$ver" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Sürüm: $ver"
+
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
@@ -51,36 +59,52 @@ jobs:
           if (-not (Select-String -Path "$shots/screenshots.log" -Pattern 'ÖZ TEST BİTTİ' -Quiet)) { Write-Error 'Öz test tamamlanmadı (süreç çökmüş olabilir)'; exit 1 }
           Get-ChildItem $shots -Filter *.png | Format-Table Name, Length
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: NotifyWatch-win-x64-self-contained
-          path: out/self-contained/NotifyWatch.exe
+      - name: Exe'leri sürüm numarasıyla adlandır
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item out/self-contained/NotifyWatch.exe "dist/NotifyWatch-$env:VERSION-win-x64.exe"
+          Copy-Item out/framework-dependent/NotifyWatch.exe "dist/NotifyWatch-$env:VERSION-win-x64-net8-runtime.exe"
+          Get-ChildItem dist | Format-Table Name, Length
 
       - uses: actions/upload-artifact@v4
         with:
-          name: NotifyWatch-win-x64-framework-dependent
-          path: out/framework-dependent/NotifyWatch.exe
+          name: NotifyWatch-${{ env.VERSION }}-win-x64
+          path: dist/*.exe
 
-      - name: "Release: latest"
+      - name: "Release: latest ve v<sürüm>"
         if: github.event_name != 'pull_request'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          Copy-Item out/self-contained/NotifyWatch.exe NotifyWatch-win-x64.exe
-          Copy-Item out/framework-dependent/NotifyWatch.exe NotifyWatch-win-x64-net8-runtime.exe
-          gh release delete latest --yes --cleanup-tag 2>$null
+          $ver = $env:VERSION
+          $exes = @("dist/NotifyWatch-$ver-win-x64.exe", "dist/NotifyWatch-$ver-win-x64-net8-runtime.exe")
           $notes = @"
-          Son derleme: $env:GITHUB_SHA
+          NotifyWatch $ver — derleme: $env:GITHUB_SHA
 
-          - **NotifyWatch-win-x64.exe**: tek dosya, kurulum gerektirmez (.NET dahil).
-          - **NotifyWatch-win-x64-net8-runtime.exe**: küçük sürüm; .NET 8 Desktop Runtime kurulu olmalı.
+          - **NotifyWatch-$ver-win-x64.exe**: tek dosya, kurulum gerektirmez (.NET dahil).
+          - **NotifyWatch-$ver-win-x64-net8-runtime.exe**: küçük sürüm; .NET 8 Desktop Runtime kurulu olmalı.
           "@
+
+          # 1) Her push'ta yenilenen "latest" (önizleme görselleriyle)
           $previews = @()
           if (Test-Path shots) {
             Get-ChildItem shots -Filter *.png | ForEach-Object {
               $dst = "preview-$($_.Name)"; Copy-Item $_.FullName $dst; $previews += $dst
             }
           }
-          gh release create latest NotifyWatch-win-x64.exe NotifyWatch-win-x64-net8-runtime.exe @previews `
-            --title "NotifyWatch (son derleme)" --notes $notes --prerelease --target $env:GITHUB_SHA
+          gh release delete latest --yes --cleanup-tag 2>$null
+          gh release create latest @exes @previews `
+            --title "NotifyWatch $ver (son derleme)" --notes $notes --prerelease --target $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+          # 2) Sürüme özel kalıcı release (v1.2.0 gibi); aynı sürümde tekrar push edilirse exe'ler güncellenir
+          $tag = "v$ver"
+          gh release view $tag 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag @exes --clobber
+          } else {
+            gh release create $tag @exes --title "NotifyWatch $ver" --notes $notes --target $env:GITHUB_SHA
+          }
+          if ($LASTEXITCODE -ne 0) { exit 1 }
