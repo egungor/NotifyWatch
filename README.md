@@ -53,6 +53,22 @@ Ayarlar penceresi **Microsoft Edge WebView2 Runtime** kullanır (Windows 11'de v
 
 Sorun giderme kaydı: `%APPDATA%\NotifyWatch\logs\notifywatch.log` (tray menüsü → "Sorun giderme kaydını aç").
 
+## Kurulum
+
+[Releases](https://github.com/egungor/NotifyWatch/releases) sayfasında her sürüm için üç dosya var:
+
+| Dosya | Ne zaman |
+|---|---|
+| `NotifyWatch-<sürüm>-setup-win-x64.exe` | **Önerilen.** Kullanıcı klasörüne kurar (`%LOCALAPPDATA%\Programs\NotifyWatch`), yönetici izni istemez, internet gerektirmez. Microsoft Edge WebView2'nin sabit sürümü içinde gelir: bilgisayardaki WebView2 eski/bozuksa ya da kurum politikası güncellemeyi engelliyorsa da ayarlar penceresi çalışır. Başlat menüsü kısayolu, "Windows ile başlat", Uygulamalar listesinden kaldırma. |
+| `NotifyWatch-<sürüm>-win-x64.exe` | Kurulumsuz tek dosya. Ayarlar penceresi için bilgisayardaki WebView2'yi kullanır. |
+| `NotifyWatch-<sürüm>-win-x64-net8-runtime.exe` | Küçük tek dosya; .NET 8 Desktop Runtime kurulu olmalı. |
+
+Sessiz kurulum (ör. toplu dağıtım): `NotifyWatch-<sürüm>-setup-win-x64.exe /VERYSILENT /SUPPRESSMSGBOXES /TASKS=startup`
+
+Paketteki WebView2, derleme sırasında Microsoft'un Fixed Version `.cab` dosyalarını aynen yayımlayan [ciderapp/WebView2-Archives](https://github.com/ciderapp/WebView2-Archives) arşivinden alınır ve CI'da **tüm .exe/.dll dosyalarının Microsoft imzası doğrulanır**. Sabit sürüm kendiliğinden güncellenmez; her yeni NotifyWatch derlemesi en güncel sabit sürümü alır. Windows 10'da gereken klasör izinlerini (`ALL APPLICATION PACKAGES`) kurulum verir.
+
+CI her derlemede kurulumu sessizce kurar, kurulu uygulamada öz testleri paket içi WebView2 ile çalıştırır ve kaldırır.
+
 Hazır exe: [Releases → latest](https://github.com/egungor/NotifyWatch/releases/tag/latest) (her `main` push'unda GitHub Actions derler).
 Dosya adları sürümü içerir: `NotifyWatch-<sürüm>-win-x64.exe` (kurulumsuz) ve `NotifyWatch-<sürüm>-win-x64-net8-runtime.exe`.
 Sürüm numarası `NotifyWatch.csproj` içindeki `<Version>` alanından gelir; her sürüm ayrıca `v<sürüm>` adlı kalıcı bir release olarak saklanır.
