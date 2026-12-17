@@ -978,15 +978,16 @@ internal sealed class PopupForm : Form
                 TF | TextFormatFlags.VerticalCenter);
         }
 
-        // Alttaki eylem çubuğunun arkasında içerik yumuşakça kaybolsun
-        var cr = ContentRect;
-        var fade = new Rectangle(0, cr.Bottom - S(96), cr.Width, S(96));
-        using var lg = new LinearGradientBrush(new Rectangle(fade.X, fade.Y - 1, fade.Width, fade.Height + 2),
-            Color.FromArgb(0, p.Bg), p.Bg, LinearGradientMode.Vertical)
-        {
-            Blend = new Blend { Factors = new[] { 0f, 1f, 1f }, Positions = new[] { 0f, 0.7f, 1f } }
-        };
-        g.FillRectangle(lg, fade);
+        // Alttaki eylem çubuğunun arkasında içerik kaybolsun: üstte yumuşak geçiş, çubuk hizasından aşağısı düz zemin
+        var bar = BarRects().Bar;
+        if (bar.IsEmpty) return;
+        int fadeH = S(44);
+        var fade = new Rectangle(0, bar.Y - fadeH, ClientSize.Width, fadeH);
+        using (var lg = new LinearGradientBrush(new Rectangle(fade.X, fade.Y - 1, fade.Width, fade.Height + 2),
+                   Color.FromArgb(0, p.Bg), p.Bg, LinearGradientMode.Vertical))
+            g.FillRectangle(lg, fade);
+        using (var solid = new SolidBrush(p.Bg))
+            g.FillRectangle(solid, 0, bar.Y, ClientSize.Width, ClientSize.Height - bar.Y);
     }
 
     private void PaintBar(Graphics g, Palette p)
