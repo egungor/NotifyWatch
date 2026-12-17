@@ -125,8 +125,7 @@ internal sealed class ScreenshotMode : ApplicationContext
             await Task.Delay(600);
             using (var bmp = new Bitmap(f.Width, f.Height))
             {
-                using (var g = Graphics.FromImage(bmp))
-                    g.CopyFromScreen(f.Location, Point.Empty, f.Size, CopyPixelOperation.SourceCopy);
+                f.DrawToBitmap(bmp, new Rectangle(Point.Empty, f.Size)); // standart kontroller: üstteki pencerelerden etkilenmez
                 bmp.Save(Path.Combine(_dir, "settings-fallback.png"), ImageFormat.Png);
             }
             f.Close();
