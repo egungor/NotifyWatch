@@ -18,7 +18,8 @@ internal sealed class ScreenshotMode : ApplicationContext
     private readonly AppSettings _settings = new() { PopupPinned = true, Filter = FilterMode.ExceptListed, FilterApps = new() { "Outlook" } };
     private readonly NotificationStore _store = new(300);
     private readonly WinTimer _start = new() { Interval = 100 };
-    private readonly WinTimer _watchdog = new() { Interval = 120_000 };
+    private readonly WinTimer _watchdog = new() { Interval = 150_000 };
+    private static string? _lastAppliedSetting;
 
     public static void Run(string dir)
     {
@@ -97,8 +98,9 @@ internal sealed class ScreenshotMode : ApplicationContext
     /// </summary>
     private async Task SelfTestSettingsProcess()
     {
-        var normal = await RunSettingsChild(null);
+        var normal = await RunSettingsChild("--set-test");
         Check("ayrı süreç, normal", normal.Ready && normal.Failed == null, $"hazır={normal.Ready} hata={normal.Failed}");
+        Check("ayrı süreç, ayar iletimi", _lastAppliedSetting == "PlaySound=true", $"ana sürece ulaşan: {_lastAppliedSetting ?? "(yok)"}");
 
         var crash = await RunSettingsChild("--crash-test");
         Check("ayrı süreç, sert çökme", !crash.Ready && crash.Failed != null, $"hata={crash.Failed}");
@@ -125,6 +127,7 @@ internal sealed class ScreenshotMode : ApplicationContext
         p.Exited += (_, _) => exited = true;
         var run = p.RunAsync(args);
         for (int i = 0; i < 300 && !ready && failed == null && !exited; i++) await Task.Delay(100);
+        if (ready) await Task.Delay(1500); // ayar mesajının gelmesi için
         if (ready) p.Close();
         await Task.WhenAny(run, Task.Delay(15000));
         return (ready, failed);
@@ -297,7 +300,7 @@ internal sealed class ScreenshotMode : ApplicationContext
             }).OrderByDescending(a => a.count).ToList()
         };
 
-        public void ApplySetting(string key, JsonElement value) { }
+        public void ApplySetting(string key, JsonElement value) => _lastAppliedSetting = $"{key}={value.GetRawText()}";
         public void SetStartup(bool enabled) { }
         public void SetPaused(bool paused) { }
         public void SetFilterApps(List<string> apps) { }

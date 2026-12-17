@@ -216,7 +216,7 @@ internal sealed class SettingsProcess : IDisposable
 /// </summary>
 internal static class SettingsChild
 {
-    public static int Run(string pipeName, bool crashTest)
+    public static int Run(string pipeName, bool crashTest, bool setTest = false)
     {
         Log.Prefix = "[ayarlar süreci] ";
         using var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
@@ -248,6 +248,8 @@ internal static class SettingsChild
         {
             var ready = await window.Ready;
             if (ready) host.Send(new { type = "ready" });
+            // Öz test: sayfadan gelmiş gibi bir ayar değişikliği gönder
+            if (ready && setTest) host.ApplySetting("PlaySound", JsonDocument.Parse("true").RootElement.Clone());
         };
         window.Shown += async (_, _) => await ReadLoopAsync(reader, host, window);
 

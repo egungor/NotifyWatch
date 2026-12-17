@@ -16,7 +16,8 @@ internal static class Program
         if (args.Length >= 2 && args[0] == "--settings-ui")
         {
             ApplicationConfiguration.Initialize();
-            Environment.ExitCode = SettingsChild.Run(args[1], crashTest: args.Contains("--crash-test"));
+            Environment.ExitCode = SettingsChild.Run(args[1], crashTest: args.Contains("--crash-test"),
+                setTest: args.Contains("--set-test"));
             return;
         }
 
