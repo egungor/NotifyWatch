@@ -50,13 +50,26 @@ internal sealed class SettingsWindow : Form
     /// Bilgisayarda kullanılabilir bir WebView2 çalışma zamanı var mı? Pencereyi açmadan önce sorulur;
     /// yoksa doğrudan klasik ayarlar penceresi açılır.
     /// </summary>
+    /// <summary>
+    /// Kurulum paketiyle gelen sabit sürüm WebView2 klasörü (NotifyWatch.exe'nin yanındaki "WebView2").
+    /// Yoksa null: sistemdeki (Evergreen) WebView2 kullanılır.
+    /// </summary>
+    public static string? BundledRuntimeFolder
+    {
+        get
+        {
+            var dir = Path.Combine(AppContext.BaseDirectory, "WebView2");
+            return File.Exists(Path.Combine(dir, "msedgewebview2.exe")) ? dir : null;
+        }
+    }
+
     public static bool TryGetRuntimeVersion(out string? version, out Exception? error)
     {
         version = null;
         error = null;
         try
         {
-            version = CoreWebView2Environment.GetAvailableBrowserVersionString();
+            version = CoreWebView2Environment.GetAvailableBrowserVersionString(BundledRuntimeFolder);
             return !string.IsNullOrEmpty(version);
         }
         catch (Exception ex)
@@ -105,7 +118,9 @@ internal sealed class SettingsWindow : Form
         {
             var dataDir = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NotifyWatch", "WebView2");
-            var env = await CoreWebView2Environment.CreateAsync(null, dataDir);
+            var bundled = BundledRuntimeFolder;
+            if (bundled != null) Log.Info("Paket içi WebView2 kullanılıyor: " + bundled);
+            var env = await CoreWebView2Environment.CreateAsync(bundled, dataDir);
             await _web.EnsureCoreWebView2Async(env);
 
             Log.Info("WebView2 hazır: " + _web.CoreWebView2.Environment.BrowserVersionString);

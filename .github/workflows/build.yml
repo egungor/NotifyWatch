@@ -47,6 +47,52 @@ jobs:
           -p:IncludeNativeLibrariesForSelfExtract=true
           -o out/framework-dependent
 
+      - name: Publish (kurulum için, klasör)
+        run: dotnet publish NotifyWatch.csproj -c Release -r win-x64 --self-contained true -o out/app
+
+      - name: WebView2 sabit sürümü belirle
+        id: wv
+        shell: pwsh
+        run: |
+          # Microsoft'un indirme sayfası bağlantıyı JavaScript ile ürettiği için, Microsoft'un .cab dosyalarını
+          # aynen yayımlayan açık arşiv kullanılır; içerik aşağıda Microsoft imzasıyla doğrulanır.
+          $v = (Invoke-RestMethod 'https://github.com/ciderapp/WebView2-Archives/releases/latest/download/latest-version.txt').ToString().Trim()
+          if ($v -notmatch '^\d+\.\d+\.\d+\.\d+$') { Write-Error "Geçersiz sürüm: $v"; exit 1 }
+          "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "WebView2 Fixed Version: $v"
+
+      - uses: actions/cache@v4
+        with:
+          path: wv2cab
+          key: webview2-fixed-${{ steps.wv.outputs.version }}-x64
+
+      - name: WebView2 indir, aç, Microsoft imzasını doğrula
+        shell: pwsh
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          $v = '${{ steps.wv.outputs.version }}'
+          $name = "Microsoft.WebView2.FixedVersionRuntime.$v.x64.cab"
+          $cab = "wv2cab/$name"
+          if (-not (Test-Path $cab)) {
+            New-Item -ItemType Directory -Force wv2cab | Out-Null
+            Invoke-WebRequest "https://github.com/ciderapp/WebView2-Archives/releases/download/$v/$name" -OutFile $cab
+          }
+          Write-Host ("cab: {0:N0} MB, SHA256 {1}" -f ((Get-Item $cab).Length / 1MB), (Get-FileHash $cab -Algorithm SHA256).Hash)
+          Remove-Item wv2tmp, out/webview2 -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force wv2tmp | Out-Null
+          expand.exe $cab -F:* wv2tmp | Out-Null
+          $exe = Get-ChildItem wv2tmp -Recurse -Filter msedgewebview2.exe | Select-Object -First 1
+          if (-not $exe) { Write-Error 'msedgewebview2.exe bulunamadı'; exit 1 }
+          Move-Item $exe.DirectoryName out/webview2
+          $sig = Get-AuthenticodeSignature out/webview2/msedgewebview2.exe
+          $ver = (Get-Item out/webview2/msedgewebview2.exe).VersionInfo.ProductVersion
+          Write-Host "İmza: $($sig.Status) — $($sig.SignerCertificate.Subject) — sürüm $ver"
+          if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { Write-Error 'WebView2 imzası doğrulanamadı'; exit 1 }
+          if ($ver -ne $v) { Write-Error "Sürüm uyuşmuyor: $ver <> $v"; exit 1 }
+          $bad = Get-ChildItem out/webview2 -Recurse -Include *.exe,*.dll | Where-Object { (Get-AuthenticodeSignature $_.FullName).Status -ne 'Valid' }
+          if ($bad) { $bad | ForEach-Object { Write-Host "İmzasız: $($_.FullName)" }; Write-Error 'İmzasız ikili dosyalar var'; exit 1 }
+          Write-Host ("Açılmış boyut: {0:N0} MB" -f ((Get-ChildItem out/webview2 -Recurse | Measure-Object Length -Sum).Sum / 1MB))
+
       - name: Ekran görüntüleri (tasarım doğrulama)
         shell: pwsh
         run: |
@@ -68,6 +114,49 @@ jobs:
           Copy-Item out/framework-dependent/NotifyWatch.exe "dist/NotifyWatch-$env:VERSION-win-x64-net8-runtime.exe"
           Get-ChildItem dist | Format-Table Name, Length
 
+      - name: Kurulum paketini derle (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y | Out-Null }
+          & $iscc /Q "/DAppVersion=$env:VERSION" "/DAppSrc=$PWD\out\app" "/DWebViewSrc=$PWD\out\webview2" "/DOutDir=$PWD\dist" installer\NotifyWatch.iss
+          if ($LASTEXITCODE -ne 0) { Write-Error 'ISCC başarısız'; exit 1 }
+          Get-ChildItem dist | Format-Table Name, @{n='MB';e={[math]::Round($_.Length/1MB,1)}}
+
+      - name: Kurulumu sessizce kur, kurulu uygulamada öz testleri çalıştır, kaldır
+        shell: pwsh
+        run: |
+          $setup = "dist/NotifyWatch-$env:VERSION-setup-win-x64.exe"
+          Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=startup','/LOG=setup.log' -Wait
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\NotifyWatch'
+          if (-not (Test-Path "$app\NotifyWatch.exe")) { Get-Content setup.log -Tail 40; Write-Error 'Kurulum başarısız'; exit 1 }
+          if (-not (Test-Path "$app\WebView2\msedgewebview2.exe")) { Write-Error 'WebView2 kurulmamış'; exit 1 }
+          $acl = (icacls "$app\WebView2") -join "`n"
+          if ($acl -notmatch 'APPLICATION PACKAGES') { Write-Host $acl; Write-Error 'WebView2 klasör izinleri verilmemiş'; exit 1 }
+          Write-Host "İzinler tamam"
+          $run = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue).NotifyWatch
+          Write-Host "Başlangıç kaydı: $run"
+          if ($run -notlike "*$app*") { Write-Error 'Başlangıç kaydı yok'; exit 1 }
+
+          Remove-Item "$env:APPDATA\NotifyWatch\logs" -Recurse -Force -ErrorAction SilentlyContinue
+          $shots = Join-Path $PWD 'shots-installed'
+          $p = Start-Process "$app\NotifyWatch.exe" -ArgumentList '--screenshots', "`"$shots`"" -PassThru
+          if (-not $p.WaitForExit(240000)) { $p.Kill(); Write-Warning 'zaman aşımı' }
+          Get-Content "$shots/screenshots.log"
+          $log = "$env:APPDATA\NotifyWatch\logs\notifywatch.log"
+          Write-Host '--- notifywatch.log ---'; Get-Content $log
+          if (-not (Select-String "$shots/screenshots.log" -Pattern 'ÖZ TEST BİTTİ' -Quiet)) { Write-Error 'Kurulu uygulamada öz test bitmedi'; exit 1 }
+          if (Select-String "$shots/screenshots.log" -Pattern 'BAŞARISIZ' -Quiet) { Write-Error 'Kurulu uygulamada öz test başarısız'; exit 1 }
+          if (-not (Select-String $log -Pattern 'Paket içi WebView2 kullanılıyor' -Quiet)) { Write-Error 'Paket içi WebView2 kullanılmadı'; exit 1 }
+
+          $unins = Get-ChildItem $app -Filter 'unins*.exe' | Select-Object -First 1
+          Start-Process $unins.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
+          Start-Sleep 5
+          if (Test-Path "$app\NotifyWatch.exe") { Write-Error 'Kaldırma başarısız'; exit 1 }
+          $run = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue).NotifyWatch
+          if ($run) { Write-Error 'Kaldırınca başlangıç kaydı silinmedi'; exit 1 }
+          Write-Host 'Kurulum / çalıştırma / kaldırma testi GEÇTİ'
+
       - uses: actions/upload-artifact@v4
         with:
           name: NotifyWatch-${{ env.VERSION }}-win-x64
@@ -80,11 +169,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ver = $env:VERSION
-          $exes = @("dist/NotifyWatch-$ver-win-x64.exe", "dist/NotifyWatch-$ver-win-x64-net8-runtime.exe")
+          $exes = @("dist/NotifyWatch-$ver-setup-win-x64.exe", "dist/NotifyWatch-$ver-win-x64.exe", "dist/NotifyWatch-$ver-win-x64-net8-runtime.exe")
           $notes = @"
           NotifyWatch $ver — derleme: $env:GITHUB_SHA
 
-          - **NotifyWatch-$ver-win-x64.exe**: tek dosya, kurulum gerektirmez (.NET dahil).
+          - **NotifyWatch-$ver-setup-win-x64.exe**: kurulum (önerilen). Yönetici izni istemez, internetsiz çalışır; WebView2 ${{ steps.wv.outputs.version }} içinde gelir.
+          - **NotifyWatch-$ver-win-x64.exe**: tek dosya, kurulum gerektirmez (.NET dahil; ayarlar için bilgisayardaki WebView2'yi kullanır).
           - **NotifyWatch-$ver-win-x64-net8-runtime.exe**: küçük sürüm; .NET 8 Desktop Runtime kurulu olmalı.
           "@
 

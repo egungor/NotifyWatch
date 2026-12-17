@@ -61,6 +61,8 @@ public sealed class AppSettings
     /// </summary>
     public bool ClassicSettings { get; set; }
     public string? ClassicSettingsReason { get; set; }
+    /// <summary>Başarısız olan WebView2 sürümü; kullanılacak sürüm değişirse (ör. kurulumla gelen) yeniden denenir.</summary>
+    public string? ClassicSettingsRuntime { get; set; }
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {

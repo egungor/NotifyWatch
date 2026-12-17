@@ -375,6 +375,18 @@ internal sealed class TrayAppContext : ApplicationContext, ISettingsHost
         if (_settingsUi is { IsRunning: true }) { _settingsUi.Activate(); return; }
         if (_fallbackSettings is { IsDisposed: false }) { _fallbackSettings.Activate(); return; }
 
+        SettingsWindow.TryGetRuntimeVersion(out var runtimeNow, out _);
+
+        // Daha önce başarısız olan WebView2 değiştiyse (güncellendi ya da paket içi sürüm geldi) yeniden dene
+        if (_settings.ClassicSettings && runtimeNow != null && runtimeNow != _settings.ClassicSettingsRuntime)
+        {
+            Log.Info($"WebView2 değişti ({_settings.ClassicSettingsRuntime ?? "bilinmiyor"} → {runtimeNow}); modern ayarlar yeniden denenecek");
+            _settings.ClassicSettings = false;
+            _settings.ClassicSettingsReason = null;
+            _settings.ClassicSettingsRuntime = null;
+            _settings.Save();
+        }
+
         // Bu bilgisayarda modern pencere daha önce başarısız olduysa doğrudan klasik pencere
         if (_settings.ClassicSettings)
         {
@@ -395,6 +407,7 @@ internal sealed class TrayAppContext : ApplicationContext, ISettingsHost
         {
             _settings.ClassicSettings = true;
             _settings.ClassicSettingsReason = reason;
+            _settings.ClassicSettingsRuntime = runtimeNow;
             _settings.Save();
             BeginOpenFallbackSettings(webView2Missing: false, reason, canRetry: true);
         };

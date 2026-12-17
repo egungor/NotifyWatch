@@ -83,7 +83,7 @@ internal static class Program
     private static void LogEnvironment()
     {
         string webView = SettingsWindow.TryGetRuntimeVersion(out var v, out var err)
-            ? v!
+            ? v! + (SettingsWindow.BundledRuntimeFolder != null ? " (paket içi)" : " (sistem)")
             : $"yok ({err?.GetType().Name}: {err?.Message})";
         Log.Info($"Başlatıldı: NotifyWatch {TrayAppContext.Version}, Windows {Environment.OSVersion.Version}, " +
                  $"{(Environment.Is64BitProcess ? "x64" : "x86")}, .NET {Environment.Version}, WebView2: {webView}");
