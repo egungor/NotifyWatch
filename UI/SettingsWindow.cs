@@ -108,22 +108,41 @@ internal sealed class SettingsWindow : Form
             var env = await CoreWebView2Environment.CreateAsync(null, dataDir);
             await _web.EnsureCoreWebView2Async(env);
 
+            Log.Info("WebView2 hazır: " + _web.CoreWebView2.Environment.BrowserVersionString);
+
+            // Bazı ayarlar eski WebView2 sürümlerinde yoktur (ör. hızlandırıcı tuşlar 92+); biri olmazsa diğerleri yine uygulanır
             var s = _web.CoreWebView2.Settings;
-            s.AreDevToolsEnabled = false;
-            s.AreDefaultContextMenusEnabled = false;
-            s.IsStatusBarEnabled = false;
-            s.IsZoomControlEnabled = false;
-            s.AreBrowserAcceleratorKeysEnabled = false;
+            TrySet("AreDevToolsEnabled", () => s.AreDevToolsEnabled = false);
+            TrySet("AreDefaultContextMenusEnabled", () => s.AreDefaultContextMenusEnabled = false);
+            TrySet("IsStatusBarEnabled", () => s.IsStatusBarEnabled = false);
+            TrySet("IsZoomControlEnabled", () => s.IsZoomControlEnabled = false);
+            TrySet("AreBrowserAcceleratorKeysEnabled", () => s.AreBrowserAcceleratorKeysEnabled = false);
 
             _web.CoreWebView2.WebMessageReceived += OnWebMessage;
             _web.CoreWebView2.ProcessFailed += OnProcessFailed;
+            _web.CoreWebView2.NavigationCompleted += (_, a) =>
+            {
+                if (!a.IsSuccess) Log.Error($"Ayarlar sayfası yüklenemedi: {a.WebErrorStatus}");
+            };
             _web.CoreWebView2.NavigateToString(LoadHtml());
-            Log.Info("Ayarlar penceresi açıldı (WebView2 " + _web.CoreWebView2.Environment.BrowserVersionString + ")");
+
+            // Sayfa 15 sn içinde "hazırım" demezse boş pencerede bekletme
+            await Task.WhenAny(_ready.Task, Task.Delay(15000));
+            if (!_ready.Task.IsCompleted)
+                FailOver(new TimeoutException("Ayarlar sayfası 15 saniye içinde yüklenmedi"));
+            else if (!_failed && _ready.Task.Result)
+                Log.Info("Ayarlar penceresi açıldı");
         }
         catch (Exception ex)
         {
             FailOver(ex);
         }
+    }
+
+    private static void TrySet(string name, Action set)
+    {
+        try { set(); }
+        catch (Exception ex) { Log.Info($"WebView2 ayarı uygulanamadı ({name}): {ex.GetType().Name}"); }
     }
 
     /// <summary>WebView2 kullanılamıyor: kaydet, pencereyi gizle, yedek pencereye devret, güvenle kapat.</summary>

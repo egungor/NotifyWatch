@@ -391,7 +391,13 @@ internal sealed class TrayAppContext : ApplicationContext, ISettingsHost
         {
             var w = new SettingsWindow(this);
             w.FormClosed += (_, _) => { if (ReferenceEquals(_settingsWindow, w)) _settingsWindow = null; };
-            w.InitializationFailed += (_, _) => BeginOpenFallbackSettings(webView2Missing: false);
+            var ui = SynchronizationContext.Current;
+            // Yedek pencereyi, başarısız pencere tamamen kapandıktan sonra aç (öne gelmesi için)
+            w.InitializationFailed += (_, ex) =>
+            {
+                if (ui != null) ui.Post(_ => BeginOpenFallbackSettings(webView2Missing: false, ex), null);
+                else BeginOpenFallbackSettings(webView2Missing: false, ex);
+            };
             _settingsWindow = w;
             w.Show();
         }
@@ -399,17 +405,29 @@ internal sealed class TrayAppContext : ApplicationContext, ISettingsHost
         {
             Log.Error("Ayarlar penceresi oluşturulamadı", ex);
             _settingsWindow = null;
-            BeginOpenFallbackSettings(webView2Missing: false);
+            BeginOpenFallbackSettings(webView2Missing: false, ex);
         }
     }
 
     /// <summary>WebView2 çalışma zamanı yoksa klasik ayarlar penceresi.</summary>
-    private void BeginOpenFallbackSettings(bool webView2Missing)
+    private void BeginOpenFallbackSettings(bool webView2Missing, Exception? error = null)
     {
         _settingsWindow = null;
         if (_fallbackSettings is { IsDisposed: false }) { _fallbackSettings.Activate(); return; }
 
-        var dlg = new SettingsForm(_settings, _store.KnownApps, webView2Missing);
+        SettingsForm dlg;
+        try
+        {
+            dlg = new SettingsForm(_settings, _store.KnownApps, webView2Missing,
+                error == null ? null : $"{error.GetType().Name}: {error.Message}");
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Klasik ayarlar penceresi oluşturulamadı", ex);
+            MessageBox.Show("Ayarlar penceresi açılamadı.\n\n" + ex.Message + "\n\nKayıt: " + Log.FilePath,
+                "NotifyWatch", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
         _fallbackSettings = dlg;
         dlg.FormClosed += (_, _) =>
         {
@@ -428,7 +446,9 @@ internal sealed class TrayAppContext : ApplicationContext, ISettingsHost
             }
         };
         dlg.Show();
+        dlg.BringToFront();
         dlg.Activate();
+        Log.Info("Klasik ayarlar penceresi açıldı" + (error != null ? " (yeni pencere hatası sonrası)" : ""));
     }
 
     private async void AfterSettingsChanged(bool sourceChanged)

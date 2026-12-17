@@ -28,7 +28,8 @@ internal sealed class SettingsForm : Form
     public bool Saved { get; private set; }
     public bool StartWithWindows => _startup.Checked;
 
-    public SettingsForm(AppSettings settings, IReadOnlyDictionary<string, string> knownApps, bool webView2Missing = false)
+    public SettingsForm(AppSettings settings, IReadOnlyDictionary<string, string> knownApps, bool webView2Missing = false,
+        string? webViewError = null)
     {
         _s = settings;
 
@@ -105,7 +106,7 @@ internal sealed class SettingsForm : Form
             Margin = new Padding(0, 12, 0, 4)
         };
 
-        if (webView2Missing)
+        if (webView2Missing || webViewError != null)
         {
             var notice = new FlowLayoutPanel
             {
@@ -115,10 +116,22 @@ internal sealed class SettingsForm : Form
             notice.Controls.Add(new Label
             {
                 AutoSize = true, MaximumSize = new Size(460, 0), ForeColor = Color.FromArgb(90, 50, 10),
-                Text = "Yeni görünümlü ayarlar penceresi için Microsoft Edge WebView2 Runtime gerekiyor ve bu bilgisayarda bulunamadı. " +
-                       "Şimdilik klasik ayarlar penceresi açıldı."
+                Text = webViewError == null
+                    ? "Yeni görünümlü ayarlar penceresi için Microsoft Edge WebView2 Runtime gerekiyor ve bu bilgisayarda bulunamadı. " +
+                      "Şimdilik klasik ayarlar penceresi açıldı."
+                    : "Yeni görünümlü ayarlar penceresi açılamadı, klasik pencere açıldı. Sebep:\n" + webViewError
             });
-            var link = new LinkLabel { AutoSize = true, Text = "WebView2 Runtime'ı indir (Microsoft)", Margin = new Padding(0, 6, 0, 0) };
+            var logLink = new LinkLabel { AutoSize = true, Text = "Sorun giderme kaydını aç", Margin = new Padding(0, 6, 0, 0) };
+            logLink.LinkClicked += (_, _) =>
+            {
+                try
+                {
+                    var args = File.Exists(Log.FilePath) ? $"/select,\"{Log.FilePath}\"" : $"\"{Log.Dir}\"";
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", args) { UseShellExecute = true });
+                }
+                catch { }
+            };
+            var link = new LinkLabel { AutoSize = true, Text = webViewError == null ? "WebView2 Runtime'ı indir (Microsoft)" : "WebView2 Runtime'ı güncelle / yeniden kur (Microsoft)", Margin = new Padding(0, 6, 0, 0) };
             link.LinkClicked += (_, _) =>
             {
                 try
@@ -129,6 +142,7 @@ internal sealed class SettingsForm : Form
                 catch { }
             };
             notice.Controls.Add(link);
+            if (webViewError != null) notice.Controls.Add(logLink);
             Full(notice);
         }
 

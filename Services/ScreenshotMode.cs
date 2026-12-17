@@ -116,7 +116,8 @@ internal sealed class ScreenshotMode : ApplicationContext
             // Klasik yedek pencere (uyarı şeridiyle) açılıp kapanabilmeli
             _settings.Theme = ThemeMode.Light;
             Theme.Refresh();
-            var f = new SettingsForm(_settings, _store.KnownApps, webView2Missing: true)
+            var f = new SettingsForm(_settings, _store.KnownApps, webView2Missing: false,
+                webViewError: "TimeoutException: Ayarlar sayfası 15 saniye içinde yüklenmedi")
             {
                 StartPosition = FormStartPosition.Manual, Location = new Point(20, 20)
             };
