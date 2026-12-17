@@ -49,7 +49,9 @@ Satırlar 16 / 20 / 24 / 32 piksel; sütunlar: boşta, 3 okunmamış, 9+, yanıp
 ## Derleme
 
 Gereksinim: Windows 10 1809+ ve [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0).
-Ayarlar penceresi **Microsoft Edge WebView2 Runtime** kullanır (Windows 11'de ve güncel Windows 10'da hazır gelir). Yoksa klasik ayarlar penceresi açılır.
+Ayarlar penceresi **Microsoft Edge WebView2 Runtime** kullanır (Windows 11'de ve güncel Windows 10'da hazır gelir) ve **ayrı bir süreçte** çalışır: WebView2 yoksa, açılamazsa ya da çökerse NotifyWatch etkilenmez, klasik ayarlar penceresi sebebiyle birlikte açılır ve o bilgisayarda bundan sonra klasik pencere kullanılır (penceredeki "tekrar dene" bağlantısıyla geri alınır).
+
+Sorun giderme kaydı: `%APPDATA%\NotifyWatch\logs\notifywatch.log` (tray menüsü → "Sorun giderme kaydını aç").
 
 Hazır exe: [Releases → latest](https://github.com/egungor/NotifyWatch/releases/tag/latest) (her `main` push'unda GitHub Actions derler).
 Dosya adları sürümü içerir: `NotifyWatch-<sürüm>-win-x64.exe` (kurulumsuz) ve `NotifyWatch-<sürüm>-win-x64-net8-runtime.exe`.
