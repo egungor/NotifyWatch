@@ -20,6 +20,7 @@ internal sealed class SettingsForm : Form
     private readonly NumericUpDown _autoHide = new() { Minimum = 2, Maximum = 120, Width = 70 };
     private readonly CheckBox _pinned = new() { Text = "Popup'ı sabitle (her zaman açık, en üstte)", AutoSize = true };
     private readonly CheckBox _startup = new() { Text = "Windows ile birlikte başlat", AutoSize = true };
+    private readonly ComboBox _style = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
     private readonly TrackBar _opacity = new() { Minimum = 50, Maximum = 100, TickFrequency = 10, Width = 200 };
     private readonly Label _opacityValue = new() { AutoSize = true };
     private readonly NumericUpDown _maxItems = new() { Minimum = 20, Maximum = 5000, Increment = 50, Width = 90 };
@@ -176,6 +177,8 @@ internal sealed class SettingsForm : Form
         Row("Otomatik kapanma:", Flow(_autoHide, new Label { Text = "sn", AutoSize = true, Margin = new Padding(3, 7, 3, 3) }));
 
         Full(Header("Popup"));
+        _style.Items.AddRange(new object[] { "Minimal liste", "Kartlar", "Uygulama yığınları", "Zaman çizelgesi", "Simge ızgarası" });
+        Row("Tasarım:", _style);
         Full(_pinned);
         Row("Opaklık:", Flow(_opacity, _opacityValue));
         Row("Geçmiş limiti:", Flow(_maxItems, new Label { Text = "kayıt", AutoSize = true, Margin = new Padding(3, 7, 3, 3) }));
@@ -232,6 +235,7 @@ internal sealed class SettingsForm : Form
         _popupOnNew.Checked = _s.ShowPopupOnNew;
         _autoHide.Value = Math.Clamp(_s.AutoHideSeconds, 2, 120);
         _pinned.Checked = _s.PopupPinned;
+        _style.SelectedIndex = (int)_s.PopupStyle;
         _opacity.Value = (int)Math.Round(Math.Clamp(_s.PopupOpacity, 0.5, 1.0) * 100);
         _opacityValue.Text = $"%{_opacity.Value}";
         _maxItems.Value = Math.Clamp(_s.MaxItems, 20, 5000);
@@ -263,6 +267,7 @@ internal sealed class SettingsForm : Form
         _s.ShowPopupOnNew = _popupOnNew.Checked;
         _s.AutoHideSeconds = (int)_autoHide.Value;
         _s.PopupOpacity = _opacity.Value / 100.0;
+        _s.PopupStyle = (PopupStyle)Math.Max(0, _style.SelectedIndex);
         _s.MaxItems = (int)_maxItems.Value;
         // PopupPinned, PopupForm.Pinned üzerinden uygulanır (WantPinned ile)
     }

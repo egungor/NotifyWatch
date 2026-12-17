@@ -120,6 +120,27 @@ input[type=range] { width: 200px; accent-color: var(--accent); }
 .preview .bell i { position: absolute; right: -2px; top: -2px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px;
   background: #e5484d; color: #fff; font: 600 11px/17px "Segoe UI", sans-serif; text-align: center; font-style: normal;
   box-shadow: 0 0 0 2px var(--panel); }
+.styles { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 10px; padding: 6px 0 14px; }
+.sopt { font: inherit; color: var(--text); text-align: left; padding: 8px; border-radius: 10px; border: 2px solid var(--line); background: var(--field); cursor: pointer; }
+.sopt:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.sopt.on { border-color: var(--accent); }
+.sopt b { display: block; font-size: 13px; margin-top: 8px; }
+.sopt small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 2px; line-height: 1.3; }
+.mini { height: 86px; border-radius: 7px; background: var(--panel); border: 1px solid var(--line); padding: 7px; box-sizing: border-box; overflow: hidden; position: relative; display: flex; flex-direction: column; gap: 5px; }
+.mini.dim { background: var(--bg); }
+.mini i { display: block; font-style: normal; }
+.m-row { display: flex; align-items: center; gap: 4px; }
+.m-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--accent); flex: none; }
+.m-av { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.m-sq { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+.m-line { height: 4px; border-radius: 2px; background: var(--muted); opacity: .45; flex: 1; }
+.m-line.s { flex: none; width: 40%; }
+.m-card { background: var(--panel); border-radius: 5px; padding: 4px; display: flex; gap: 4px; align-items: center; border: 1px solid var(--line); }
+.m-col { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.m-tl { position: absolute; left: 22px; top: 6px; bottom: 6px; width: 2px; background: var(--line); }
+.m-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.m-grid i { height: 14px; border-radius: 4px; }
+.m-well { flex: 1; background: var(--bg); border-radius: 5px; padding: 4px; display: flex; flex-direction: column; gap: 4px; }
 #toast { position: fixed; bottom: 18px; right: 24px; padding: 10px 16px; border-radius: 8px;
   background: var(--panel); border: 1px solid var(--line); box-shadow: 0 4px 16px rgba(0,0,0,.18);
   opacity: 0; transition: opacity .2s; pointer-events: none; }
@@ -192,6 +213,53 @@ input[type=range] { width: 200px; accent-color: var(--accent); }
 
   <section id="popup">
     <h2>Popup</h2>
+    <div class="card">
+      <h3>Tasarım</h3>
+      <div class="styles" id="styles">
+        <button class="sopt" data-style="Minimal">
+          <div class="mini">
+            <div class="m-row"><span class="m-dot"></span><i class="m-av" style="background:#4a8bdb"></i><i class="m-line"></i></div>
+            <div class="m-row"><span class="m-dot"></span><i class="m-av" style="background:#2fa3a3"></i><i class="m-line"></i></div>
+            <div class="m-row"><span class="m-dot" style="background:transparent"></span><i class="m-av" style="background:#34a86a"></i><i class="m-line"></i></div>
+            <div class="m-row"><span class="m-dot" style="background:transparent"></span><i class="m-av" style="background:#9672de"></i><i class="m-line"></i></div>
+            <div class="m-row"><span class="m-dot" style="background:transparent"></span><i class="m-av" style="background:#e0628e"></i><i class="m-line"></i></div>
+          </div>
+          <b>Minimal liste</b><small>Tek satır, en sade</small>
+        </button>
+        <button class="sopt" data-style="Cards">
+          <div class="mini dim">
+            <div class="m-card"><i class="m-sq" style="background:#4a8bdb"></i><span class="m-col"><i class="m-line s"></i><i class="m-line"></i></span></div>
+            <div class="m-card"><i class="m-sq" style="background:#2fa3a3"></i><span class="m-col"><i class="m-line s"></i><i class="m-line"></i></span></div>
+            <div class="m-card" style="width:60%;align-self:center;justify-content:center;background:var(--accent);border-color:var(--accent)"><i class="m-line" style="background:var(--accent-text)"></i></div>
+          </div>
+          <b>Kartlar</b><small>Ayrı kartlar, alt çubuk</small>
+        </button>
+        <button class="sopt" data-style="Stacks">
+          <div class="mini dim" style="gap:9px">
+            <div style="position:relative"><div class="m-card"><i class="m-sq" style="background:#4a8bdb"></i><span class="m-col"><i class="m-line s"></i><i class="m-line"></i></span></div><div style="height:4px;margin:0 6px;background:var(--line);border-radius:0 0 4px 4px"></div></div>
+            <div class="m-card"><i class="m-sq" style="background:#34a86a"></i><span class="m-col"><i class="m-line s"></i><i class="m-line"></i></span></div>
+          </div>
+          <b>Yığınlar</b><small>Uygulamaya göre grup</small>
+        </button>
+        <button class="sopt" data-style="Timeline">
+          <div class="mini" style="padding-left:16px">
+            <span class="m-tl"></span>
+            <div class="m-row"><i class="m-av" style="background:#4a8bdb;box-shadow:0 0 0 2px var(--accent)"></i><i class="m-line"></i></div>
+            <div class="m-row"><i class="m-av" style="background:#2fa3a3;box-shadow:0 0 0 2px var(--accent)"></i><i class="m-line"></i></div>
+            <div class="m-row"><i class="m-av" style="background:#34a86a"></i><i class="m-line"></i></div>
+            <div class="m-row"><i class="m-av" style="background:#9672de"></i><i class="m-line"></i></div>
+          </div>
+          <b>Zaman çizelgesi</b><small>Saatle sıralı akış</small>
+        </button>
+        <button class="sopt" data-style="Grid">
+          <div class="mini">
+            <div class="m-grid"><i style="background:#4a8bdb"></i><i style="background:#2fa3a3"></i><i style="background:#34a86a"></i><i style="background:#9a6410"></i></div>
+            <div class="m-well"><i class="m-line"></i><i class="m-line"></i></div>
+          </div>
+          <b>Simge ızgarası</b><small>En az yazı</small>
+        </button>
+      </div>
+    </div>
     <div class="card">
       <div class="row"><div class="label"><span>Sabitle</span><small>Popup her zaman açık ve en üstte kalır; konumu ve boyutu hatırlanır.</small></div>
         <label class="switch"><input type="checkbox" data-setting-bool="PopupPinned"><span></span></label></div>
@@ -321,6 +389,10 @@ $("paused").onchange = () => { if (!suppress) { send({ type: "pause", value: $("
 $("opacity").oninput = () => { $("opacityText").textContent = "%" + $("opacity").value; };
 $("opacity").onchange = () => setting("PopupOpacity", Number($("opacity").value) / 100);
 document.querySelectorAll("#themeSeg button").forEach(b => b.onclick = () => setting("Theme", b.dataset.v));
+document.querySelectorAll("#styles .sopt").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#styles .sopt").forEach(x => x.classList.toggle("on", x === b));
+  setting("PopupStyle", b.dataset.style);
+});
 
 // Uygulama listesi
 function hash(s) { let h = 2166136261 >>> 0; for (const c of s.toLowerCase()) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; } return h; }
@@ -451,6 +523,7 @@ function apply(st) {
     $("opacity").value = Math.round(st.s.PopupOpacity * 100);
     $("opacityText").textContent = "%" + $("opacity").value;
     document.querySelectorAll("#themeSeg button").forEach(b => b.classList.toggle("on", b.dataset.v === st.s.Theme));
+    document.querySelectorAll("#styles .sopt").forEach(b => b.classList.toggle("on", b.dataset.style === st.s.PopupStyle));
 
     const sw = $("swatches"); sw.innerHTML = "";
     ACCENTS.forEach((c, i) => {

@@ -24,6 +24,21 @@ public sealed class AppRule
     public int Color { get; set; } = -1;
 }
 
+/// <summary>Popup tasarımı (Ayarlar → Popup).</summary>
+public enum PopupStyle
+{
+    /// <summary>Tek satırlık sade liste.</summary>
+    Minimal,
+    /// <summary>Her bildirim ayrı bir kart; altta yüzen eylem çubuğu.</summary>
+    Cards,
+    /// <summary>Uygulamaya göre üst üste yığılmış gruplar.</summary>
+    Stacks,
+    /// <summary>Dikey zaman çizelgesi.</summary>
+    Timeline,
+    /// <summary>Uygulama simgeleri ızgarası + seçili uygulamanın bildirimleri.</summary>
+    Grid
+}
+
 public enum ThemeMode
 {
     System,
@@ -63,6 +78,7 @@ public sealed class AppSettings
     public int PopupWidth { get; set; } = 400;
     public int PopupHeight { get; set; } = 440;
     public double PopupOpacity { get; set; } = 0.97;
+    public PopupStyle PopupStyle { get; set; } = PopupStyle.Minimal;
 
     public ThemeMode Theme { get; set; } = ThemeMode.System;
     /// <summary>Theme.AccentHex dizisindeki sıra (0 = turuncu).</summary>

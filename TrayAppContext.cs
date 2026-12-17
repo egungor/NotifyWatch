@@ -545,6 +545,10 @@ internal sealed class TrayAppContext : ApplicationContext, ISettingsHost
                 case nameof(AppSettings.AutoHideSeconds): _settings.AutoHideSeconds = Math.Clamp(value.GetInt32(), 2, 120); break;
                 case nameof(AppSettings.PopupPinned): _popup.Pinned = value.GetBoolean(); break;
                 case nameof(AppSettings.PopupCollapsed): _popup.SetCollapsed(value.GetBoolean()); break;
+                case nameof(AppSettings.PopupStyle):
+                    _settings.PopupStyle = Enum.Parse<PopupStyle>(value.GetString()!);
+                    Log.Info("Popup tasarımı: " + _settings.PopupStyle);
+                    break;
                 case nameof(AppSettings.PopupOpacity): _settings.PopupOpacity = Math.Clamp(value.GetDouble(), 0.5, 1.0); break;
                 case nameof(AppSettings.MaxItems): _settings.MaxItems = Math.Clamp(value.GetInt32(), 20, 5000); break;
                 case nameof(AppSettings.Theme):

@@ -60,13 +60,36 @@ internal sealed class ScreenshotMode : ApplicationContext
             Theme.Refresh();
             string t = mode == ThemeMode.Dark ? "dark" : "light";
 
+            // Beş tasarımın her biri: normal ve fare üzerindeyken
+            foreach (var st in Enum.GetValues<PopupStyle>())
+            {
+                _settings.PopupStyle = st;
+                string n = st.ToString().ToLowerInvariant();
+                using (var sp = new PopupForm(_store, _settings))
+                {
+                    await Capture(sp, 400, 560, $"style-{n}-{t}.png");
+                    await Capture(sp, 400, 560, $"style-{n}-hover-{t}.png", hoverRow: 1);
+                    sp.CloseForReal();
+                }
+                var us = new NotificationStore(300);
+                FillDemo(us);
+                using (var su = new PopupForm(us, _settings))
+                {
+                    su.DeleteWithUndo(i => i.IsRead);
+                    await Capture(su, 400, 560, $"style-{n}-undo-{t}.png");
+                    su.CloseForReal();
+                }
+            }
+            _settings.PopupStyle = PopupStyle.Minimal;
+            Log($"tasarımlar {t} tamam");
+
             using (var popup = new PopupForm(_store, _settings) { SourceLabel = "Windows API" })
             {
                 await Capture(popup, 400, 560, $"popup-{t}.png");
                 await Capture(popup, 400, 560, $"popup-hover-{t}.png", hoverRow: 2);
                 await Capture(popup, 380, 400, $"popup-unread-{t}.png", unreadOnly: true);
                 popup.SetCollapsed(true);
-                await Capture(popup, 380, 56, $"popup-collapsed-{t}.png");
+                await Capture(popup, 400, 58, $"popup-collapsed-{t}.png");
                 popup.SetCollapsed(false);
                 popup.CloseForReal();
             }
