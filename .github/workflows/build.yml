@@ -57,6 +57,7 @@ jobs:
           $applog = Join-Path $env:APPDATA 'NotifyWatch/logs/notifywatch.log'
           if (Test-Path $applog) { Write-Host '--- notifywatch.log ---'; Get-Content $applog }
           if (-not (Select-String -Path "$shots/screenshots.log" -Pattern 'ÖZ TEST BİTTİ' -Quiet)) { Write-Error 'Öz test tamamlanmadı (süreç çökmüş olabilir)'; exit 1 }
+          if (Select-String -Path "$shots/screenshots.log" -Pattern 'BAŞARISIZ' -Quiet) { Write-Error 'Öz testlerden biri başarısız'; exit 1 }
           Get-ChildItem $shots -Filter *.png | Format-Table Name, Length
 
       - name: Exe'leri sürüm numarasıyla adlandır

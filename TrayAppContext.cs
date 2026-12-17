@@ -34,7 +34,7 @@ internal sealed class TrayAppContext : ApplicationContext, ISettingsHost
     private readonly List<(string Title, string Text, DateTime At)> _ownBalloons = new();
 
     private INotificationSource? _source;
-    private SettingsWindow? _settingsWindow;
+    private SettingsProcess? _settingsUi;
     private SettingsForm? _fallbackSettings;
     private bool _polling;
     private bool _firstPoll;
@@ -56,7 +56,7 @@ internal sealed class TrayAppContext : ApplicationContext, ISettingsHost
         _store.LoadHistory();
 
         _popup = new PopupForm(_store, _settings);
-        _popup.PinnedChanged += (_, _) => { _pinItem!.Checked = _popup.Pinned; _settings.Save(); _settingsWindow?.PushState(); };
+        _popup.PinnedChanged += (_, _) => { _pinItem!.Checked = _popup.Pinned; _settings.Save(); _settingsUi?.SendState(); };
         _popup.Acknowledged += (_, _) => StopBlink();
         _popup.SettingsRequested += (_, _) => OpenSettings();
         _popup.LayoutSaved += (_, _) => _settings.Save();
@@ -95,7 +95,7 @@ internal sealed class TrayAppContext : ApplicationContext, ISettingsHost
         _tray.MouseClick += OnTrayClick;
         _tray.BalloonTipClicked += (_, _) => _popup.ShowFromTray();
 
-        _store.Changed += (_, _) => { UpdateTray(); _settingsWindow?.PushState(); };
+        _store.Changed += (_, _) => { UpdateTray(); _settingsUi?.SendState(); };
         Theme.Changed += (_, _) =>
         {
             _icons.ClearCache();
@@ -167,7 +167,7 @@ internal sealed class TrayAppContext : ApplicationContext, ISettingsHost
                 : "Bildirimlere erişilemedi. Ayarlardan farklı bir kaynak deneyin.";
             ShowOwnBalloon("NotifyWatch", hint, ToolTipIcon.Warning);
             UpdateTray();
-            _settingsWindow?.PushState();
+            _settingsUi?.SendState();
             return;
         }
 
@@ -176,7 +176,7 @@ internal sealed class TrayAppContext : ApplicationContext, ISettingsHost
         _firstPoll = true;
         _pollTimer.Interval = Math.Clamp(_settings.PollIntervalMs, 500, 10000);
         _pollTimer.Start();
-        _settingsWindow?.PushState();
+        _settingsUi?.SendState();
         await PollAsync();
     }
 
@@ -329,7 +329,7 @@ internal sealed class TrayAppContext : ApplicationContext, ISettingsHost
         _pauseItem.Checked = paused;
         if (paused) StopBlink();
         UpdateTray();
-        _settingsWindow?.PushState();
+        _settingsUi?.SendState();
     }
 
     private void OnTrayClick(object? sender, MouseEventArgs e)
@@ -363,7 +363,7 @@ internal sealed class TrayAppContext : ApplicationContext, ISettingsHost
         }
         _settings.Save();
         _store.RemoveWhere(i => string.Equals(i.AppName, item.AppName, StringComparison.OrdinalIgnoreCase));
-        _settingsWindow?.PushState();
+        _settingsUi?.SendState();
     }
 
     #endregion
@@ -372,13 +372,15 @@ internal sealed class TrayAppContext : ApplicationContext, ISettingsHost
 
     private void OpenSettings()
     {
-        if (_settingsWindow is { IsDisposed: false })
+        if (_settingsUi is { IsRunning: true }) { _settingsUi.Activate(); return; }
+        if (_fallbackSettings is { IsDisposed: false }) { _fallbackSettings.Activate(); return; }
+
+        // Bu bilgisayarda modern pencere daha önce başarısız olduysa doğrudan klasik pencere
+        if (_settings.ClassicSettings)
         {
-            if (_settingsWindow.WindowState == FormWindowState.Minimized) _settingsWindow.WindowState = FormWindowState.Normal;
-            _settingsWindow.Activate();
+            BeginOpenFallbackSettings(webView2Missing: false, _settings.ClassicSettingsReason ?? "Önceki denemede açılamadı.", canRetry: true);
             return;
         }
-        if (_fallbackSettings is { IsDisposed: false }) { _fallbackSettings.Activate(); return; }
 
         if (!SettingsWindow.TryGetRuntimeVersion(out _, out var runtimeError))
         {
@@ -387,39 +389,39 @@ internal sealed class TrayAppContext : ApplicationContext, ISettingsHost
             return;
         }
 
-        try
+        // Modern pencere ayrı süreçte: WebView2 yerel kodda çökse bile NotifyWatch ayakta kalır
+        var ui = new SettingsProcess(this);
+        ui.Failed += (_, reason) =>
         {
-            var w = new SettingsWindow(this);
-            w.FormClosed += (_, _) => { if (ReferenceEquals(_settingsWindow, w)) _settingsWindow = null; };
-            var ui = SynchronizationContext.Current;
-            // Yedek pencereyi, başarısız pencere tamamen kapandıktan sonra aç (öne gelmesi için)
-            w.InitializationFailed += (_, ex) =>
-            {
-                if (ui != null) ui.Post(_ => BeginOpenFallbackSettings(webView2Missing: false, ex), null);
-                else BeginOpenFallbackSettings(webView2Missing: false, ex);
-            };
-            _settingsWindow = w;
-            w.Show();
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Ayarlar penceresi oluşturulamadı", ex);
-            _settingsWindow = null;
-            BeginOpenFallbackSettings(webView2Missing: false, ex);
-        }
+            _settings.ClassicSettings = true;
+            _settings.ClassicSettingsReason = reason;
+            _settings.Save();
+            BeginOpenFallbackSettings(webView2Missing: false, reason, canRetry: true);
+        };
+        ui.Exited += (_, _) => { if (ReferenceEquals(_settingsUi, ui)) _settingsUi = null; };
+        _settingsUi = ui;
+        _ = ui.RunAsync();
     }
 
-    /// <summary>WebView2 çalışma zamanı yoksa klasik ayarlar penceresi.</summary>
-    private void BeginOpenFallbackSettings(bool webView2Missing, Exception? error = null)
+    private void RetryModernSettings()
     {
-        _settingsWindow = null;
+        _settings.ClassicSettings = false;
+        _settings.ClassicSettingsReason = null;
+        _settings.Save();
+        Log.Info("Modern ayarlar penceresi yeniden deneniyor");
+        OpenSettings();
+    }
+
+    /// <summary>Klasik (WebView2'siz) ayarlar penceresi.</summary>
+    private void BeginOpenFallbackSettings(bool webView2Missing, string? error = null, bool canRetry = false)
+    {
         if (_fallbackSettings is { IsDisposed: false }) { _fallbackSettings.Activate(); return; }
 
         SettingsForm dlg;
         try
         {
-            dlg = new SettingsForm(_settings, _store.KnownApps, webView2Missing,
-                error == null ? null : $"{error.GetType().Name}: {error.Message}");
+            dlg = new SettingsForm(_settings, _store.KnownApps, webView2Missing, error,
+                canRetry ? RetryModernSettings : null);
         }
         catch (Exception ex)
         {
@@ -533,7 +535,7 @@ internal sealed class TrayAppContext : ApplicationContext, ISettingsHost
         }
 
         AfterSettingsChanged(sourceChanged);
-        _settingsWindow?.PushState();
+        _settingsUi?.SendState();
     }
 
     public void SetStartup(bool enabled) => StartupManager.SetEnabled(enabled);
@@ -544,7 +546,7 @@ internal sealed class TrayAppContext : ApplicationContext, ISettingsHost
     {
         _settings.FilterApps = apps.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         _settings.Save();
-        _settingsWindow?.PushState();
+        _settingsUi?.SendState();
     }
 
     public void RunAction(string name)
@@ -609,7 +611,7 @@ internal sealed class TrayAppContext : ApplicationContext, ISettingsHost
         _store.SaveHistory();
         _settings.Save();
 
-        _settingsWindow?.Close();
+        _settingsUi?.Close();
         _tray.Visible = false;
         _tray.Dispose();
         _popup.CloseForReal();

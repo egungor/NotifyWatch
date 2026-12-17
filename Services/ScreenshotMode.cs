@@ -87,9 +87,51 @@ internal sealed class ScreenshotMode : ApplicationContext
         Log("tray tamam");
 
         await CaptureSettings();
+        await SelfTestSettingsProcess();
         await SelfTestWithoutWebView2();
         Log("ÖZ TEST BİTTİ: süreç ayakta");
     }
+
+    /// <summary>
+    /// Ayarlar penceresinin ayrı süreçte çalıştığını ve o süreç çökse bile bu sürecin ayakta kaldığını doğrular.
+    /// </summary>
+    private async Task SelfTestSettingsProcess()
+    {
+        var normal = await RunSettingsChild(null);
+        Check("ayrı süreç, normal", normal.Ready && normal.Failed == null, $"hazır={normal.Ready} hata={normal.Failed}");
+
+        var crash = await RunSettingsChild("--crash-test");
+        Check("ayrı süreç, sert çökme", !crash.Ready && crash.Failed != null, $"hata={crash.Failed}");
+
+        Environment.SetEnvironmentVariable("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", @"C:\yok\webview2");
+        try
+        {
+            var noRuntime = await RunSettingsChild(null);
+            Check("ayrı süreç, WebView2 başlatılamıyor", !noRuntime.Ready && noRuntime.Failed != null, $"hata={noRuntime.Failed}");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", null);
+        }
+    }
+
+    private async Task<(bool Ready, string? Failed)> RunSettingsChild(string? args)
+    {
+        var p = new SettingsProcess(new DemoHost(_settings, _store));
+        bool ready = false, exited = false;
+        string? failed = null;
+        p.Ready += (_, _) => ready = true;
+        p.Failed += (_, r) => failed = r;
+        p.Exited += (_, _) => exited = true;
+        var run = p.RunAsync(args);
+        for (int i = 0; i < 300 && !ready && failed == null && !exited; i++) await Task.Delay(100);
+        if (ready) p.Close();
+        await Task.WhenAny(run, Task.Delay(15000));
+        return (ready, failed);
+    }
+
+    private void Check(string name, bool ok, string detail) =>
+        Log($"öz test ({name}): {(ok ? "GEÇTİ" : "BAŞARISIZ")} — {detail}");
 
     /// <summary>
     /// WebView2 yokmuş gibi davran (tarayıcı klasörünü var olmayan bir yere yönlendir) ve

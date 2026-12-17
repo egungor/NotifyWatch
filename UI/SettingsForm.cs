@@ -29,7 +29,7 @@ internal sealed class SettingsForm : Form
     public bool StartWithWindows => _startup.Checked;
 
     public SettingsForm(AppSettings settings, IReadOnlyDictionary<string, string> knownApps, bool webView2Missing = false,
-        string? webViewError = null)
+        string? webViewError = null, Action? retryModern = null)
     {
         _s = settings;
 
@@ -119,7 +119,7 @@ internal sealed class SettingsForm : Form
                 Text = webViewError == null
                     ? "Yeni görünümlü ayarlar penceresi için Microsoft Edge WebView2 Runtime gerekiyor ve bu bilgisayarda bulunamadı. " +
                       "Şimdilik klasik ayarlar penceresi açıldı."
-                    : "Yeni görünümlü ayarlar penceresi açılamadı, klasik pencere açıldı. Sebep:\n" + webViewError
+                    : "Yeni görünümlü ayarlar penceresi bu bilgisayarda açılamadı; klasik pencere kullanılıyor. Sebep:\n" + webViewError
             });
             var logLink = new LinkLabel { AutoSize = true, Text = "Sorun giderme kaydını aç", Margin = new Padding(0, 6, 0, 0) };
             logLink.LinkClicked += (_, _) =>
@@ -143,6 +143,16 @@ internal sealed class SettingsForm : Form
             };
             notice.Controls.Add(link);
             if (webViewError != null) notice.Controls.Add(logLink);
+            if (retryModern != null)
+            {
+                var retry = new LinkLabel
+                {
+                    AutoSize = true, Margin = new Padding(0, 6, 0, 0),
+                    Text = "Yeni görünümlü pencereyi tekrar dene (WebView2'yi güncelledikten sonra)"
+                };
+                retry.LinkClicked += (_, _) => { Close(); retryModern(); };
+                notice.Controls.Add(retry);
+            }
             Full(notice);
         }
 

@@ -55,6 +55,13 @@ public sealed class AppSettings
 
     public int MaxItems { get; set; } = 300;
 
+    /// <summary>
+    /// Modern (WebView2) ayarlar penceresi bu bilgisayarda bir kez başarısız olduysa true:
+    /// ayarlar doğrudan klasik pencerede açılır. Klasik penceredeki "tekrar dene" bağlantısı sıfırlar.
+    /// </summary>
+    public bool ClassicSettings { get; set; }
+    public string? ClassicSettingsReason { get; set; }
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,

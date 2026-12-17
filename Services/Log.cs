@@ -8,6 +8,9 @@ internal static class Log
 {
     private static readonly object Gate = new();
 
+    /// <summary>Alt süreçte satırların başına eklenir (ör. "[ayarlar süreci] ").</summary>
+    public static string Prefix { get; set; } = "";
+
     public static string Dir => Path.Combine(AppPaths.DataDir, "logs");
     public static string FilePath => Path.Combine(Dir, "notifywatch.log");
 
@@ -26,7 +29,7 @@ internal static class Log
                 var fi = new FileInfo(FilePath);
                 if (fi.Exists && fi.Length > 1_000_000)
                     File.Move(FilePath, FilePath + ".old", overwrite: true);
-                File.AppendAllText(FilePath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} [{level}] {message}{Environment.NewLine}");
+                File.AppendAllText(FilePath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} [{level}] {Prefix}{message}{Environment.NewLine}");
             }
         }
         catch

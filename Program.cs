@@ -12,6 +12,14 @@ internal static class Program
     {
         InstallCrashHandlers();
 
+        // Modern ayarlar penceresi ayrı süreçte çalışır (WebView2 çökerse ana uygulama etkilenmez)
+        if (args.Length >= 2 && args[0] == "--settings-ui")
+        {
+            ApplicationConfiguration.Initialize();
+            Environment.ExitCode = SettingsChild.Run(args[1], crashTest: args.Contains("--crash-test"));
+            return;
+        }
+
         // Tasarım doğrulama / öz test: örnek verilerle ekran görüntüleri üretip çık (CI kullanır)
         if (args.Length >= 2 && args[0] == "--screenshots")
         {
