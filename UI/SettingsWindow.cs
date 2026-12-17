@@ -17,6 +17,7 @@ internal interface ISettingsHost
     void SetStartup(bool enabled);
     void SetPaused(bool paused);
     void SetFilterApps(List<string> apps);
+    void SetAppRules(List<Models.AppRule> rules);
     void RunAction(string name);
 }
 
@@ -231,6 +232,9 @@ internal sealed class SettingsWindow : Form
                         .Select(x => x.GetString() ?? "").Where(x => x.Length > 0).ToList();
                     _host.SetFilterApps(list);
                     break;
+                case "appRules":
+                    _host.SetAppRules(ParseRules(root.GetProperty("value")));
+                    break;
                 case "action":
                     _host.RunAction(root.GetProperty("name").GetString() ?? "");
                     break;
@@ -241,6 +245,14 @@ internal sealed class SettingsWindow : Form
             // Bozuk mesajı yoksay
         }
     }
+
+    public static List<Models.AppRule> ParseRules(JsonElement arr) =>
+        arr.EnumerateArray().Select(r => new Models.AppRule
+        {
+            Match = r.TryGetProperty("Match", out var m) ? m.GetString() ?? "" : "",
+            Name = r.TryGetProperty("Name", out var n) ? n.GetString() ?? "" : "",
+            Color = r.TryGetProperty("Color", out var c) && c.ValueKind == JsonValueKind.Number ? c.GetInt32() : -1
+        }).ToList();
 
     /// <summary>Güncel durumu sayfaya gönderir. page verilirse o sayfa açılır.</summary>
     public void PushState(string? page = null)

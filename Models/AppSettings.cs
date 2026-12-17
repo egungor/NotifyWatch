@@ -12,6 +12,18 @@ public enum SourceMode
     Database
 }
 
+/// <summary>
+/// Adlandırma kuralı: bildirim Match'teki metni içeriyorsa (uygulama adı, kimliği, site, başlık ya da metinde)
+/// Name adlı ayrı bir uygulama gibi gösterilir. Match içinde "&" ile birden çok koşul yazılabilir (hepsi aranır).
+/// </summary>
+public sealed class AppRule
+{
+    public string Match { get; set; } = "";
+    public string Name { get; set; } = "";
+    /// <summary>Avatar rengi (Theme.AvatarHex sırası); -1 = otomatik.</summary>
+    public int Color { get; set; } = -1;
+}
+
 public enum ThemeMode
 {
     System,
@@ -34,6 +46,9 @@ public sealed class AppSettings
     public FilterMode Filter { get; set; } = FilterMode.All;
     /// <summary>AppId veya uygulama adında geçen metin (büyük/küçük harf duyarsız).</summary>
     public List<string> FilterApps { get; set; } = new();
+
+    /// <summary>Adlandırma kuralları, yukarıdan aşağı ilk eşleşen uygulanır.</summary>
+    public List<AppRule> AppRules { get; set; } = new();
 
     public bool BlinkTrayIcon { get; set; } = true;
     public bool PlaySound { get; set; } = false;

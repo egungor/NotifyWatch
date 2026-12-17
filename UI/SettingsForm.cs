@@ -11,6 +11,7 @@ internal sealed class SettingsForm : Form
     private readonly NumericUpDown _interval = new() { Minimum = 500, Maximum = 10000, Increment = 250, Width = 90 };
     private readonly ComboBox _filterMode = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
     private readonly TextBox _apps = new() { Multiline = true, ScrollBars = ScrollBars.Vertical, Width = 300, Height = 90, AcceptsReturn = true };
+    private readonly TextBox _rules = new() { Multiline = true, ScrollBars = ScrollBars.Vertical, Width = 300, Height = 70, AcceptsReturn = true };
     private readonly ComboBox _knownApps = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 220 };
     private readonly CheckBox _blink = new() { Text = "Yeni bildirimde tray ikonunu yanıp söndür", AutoSize = true };
     private readonly CheckBox _sound = new() { Text = "Ses çal", AutoSize = true };
@@ -165,6 +166,8 @@ internal sealed class SettingsForm : Form
         Row("Uygulamalar\n(her satıra bir ad\nveya AUMID parçası):", _apps);
         Row("Görülenler:", Flow(_knownApps, addBtn));
 
+        Row("Adlandırma kuralları\n(her satıra:\niçerirse = ad):", _rules);
+
         Full(Header("Uyarı"));
         Full(_blink);
         Full(_sound);
@@ -222,6 +225,7 @@ internal sealed class SettingsForm : Form
         _interval.Value = Math.Clamp(_s.PollIntervalMs, 500, 10000);
         _filterMode.SelectedIndex = (int)_s.Filter;
         _apps.Lines = _s.FilterApps.ToArray();
+        _rules.Lines = _s.AppRules.Select(r => $"{r.Match} = {r.Name}").ToArray();
         _blink.Checked = _s.BlinkTrayIcon;
         _sound.Checked = _s.PlaySound;
         _balloon.Checked = _s.ShowBalloon;
@@ -243,6 +247,16 @@ internal sealed class SettingsForm : Form
         _s.Filter = (FilterMode)_filterMode.SelectedIndex;
         _s.FilterApps = _apps.Lines.Select(l => l.Trim()).Where(l => l.Length > 0)
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var oldColors = _s.AppRules.ToDictionary(r => r.Match, r => r.Color, StringComparer.OrdinalIgnoreCase);
+        _s.AppRules = _rules.Lines
+            .Select(l => l.Split('=', 2))
+            .Where(p => p.Length == 2 && p[0].Trim().Length > 0 && p[1].Trim().Length > 0)
+            .Select(p => new AppRule
+            {
+                Match = p[0].Trim(), Name = p[1].Trim(),
+                Color = oldColors.TryGetValue(p[0].Trim(), out var c) ? c : -1
+            })
+            .ToList();
         _s.BlinkTrayIcon = _blink.Checked;
         _s.PlaySound = _sound.Checked;
         _s.ShowBalloon = _balloon.Checked;

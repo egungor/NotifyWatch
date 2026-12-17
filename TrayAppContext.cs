@@ -54,6 +54,7 @@ internal sealed class TrayAppContext : ApplicationContext, ISettingsHost
 
         _store = new NotificationStore(_settings.MaxItems);
         _store.LoadHistory();
+        ReapplyRules();
 
         _popup = new PopupForm(_store, _settings);
         _popup.PinnedChanged += (_, _) => { _pinItem!.Checked = _popup.Pinned; _settings.Save(); _settingsUi?.SendState(); };
@@ -61,6 +62,7 @@ internal sealed class TrayAppContext : ApplicationContext, ISettingsHost
         _popup.SettingsRequested += (_, _) => OpenSettings();
         _popup.LayoutSaved += (_, _) => _settings.Save();
         _popup.IgnoreAppRequested += (_, item) => IgnoreApp(item);
+        _popup.RenameRequested += (_, item) => ShowRenameDialog(item);
 
         // --- Tray menüsü ---
         _menu = new ContextMenuStrip();
@@ -220,7 +222,11 @@ internal sealed class TrayAppContext : ApplicationContext, ISettingsHost
 
         _ownBalloons.RemoveAll(b => (DateTime.Now - b.At).TotalSeconds > 30);
         var list = items.Where(i => !IsOwnBalloon(i)).ToList();
-        foreach (var i in list) _store.RememberApp(i.AppId, i.AppName);
+        foreach (var i in list)
+        {
+            AppRuleEngine.Apply(i, _settings.AppRules);
+            _store.RememberApp(i.AppId, i.AppName);
+        }
 
         list = list.Where(_settings.IsAllowed).ToList();
         if (list.Count == 0) return;
@@ -453,6 +459,7 @@ internal sealed class TrayAppContext : ApplicationContext, ISettingsHost
             {
                 StartupManager.SetEnabled(dlg.StartWithWindows);
                 _popup.Pinned = dlg.WantPinned;
+                ReapplyRules();
                 AfterSettingsChanged(dlg.SourceChanged);
             }
             catch (Exception ex)
@@ -502,7 +509,18 @@ internal sealed class TrayAppContext : ApplicationContext, ISettingsHost
             ["status"] = new { ok = _source != null, source = ShortSourceName(_source), paused = _paused },
             ["stats"] = new { total = _store.Items.Count, unread = _store.UnreadCount },
             ["s"] = _settings,
-            ["apps"] = apps
+            ["apps"] = apps,
+            ["sites"] = _store.Items.Where(i => i.Site.Length > 0)
+                .GroupBy(i => i.Site, StringComparer.OrdinalIgnoreCase)
+                .Select(g => new
+                {
+                    site = g.Key,
+                    via = g.First().OriginalAppName,
+                    shownAs = g.First().AppName,
+                    count = g.Count(),
+                    suggest = AppRuleEngine.SuggestName(g.First())
+                })
+                .OrderByDescending(x => x.count).ToList()
         };
     }
 
@@ -554,6 +572,41 @@ internal sealed class TrayAppContext : ApplicationContext, ISettingsHost
     public void SetStartup(bool enabled) => StartupManager.SetEnabled(enabled);
 
     void ISettingsHost.SetPaused(bool paused) => SetPaused(paused);
+
+    public void SetAppRules(List<AppRule> rules)
+    {
+        _settings.AppRules = rules
+            .Where(r => r.Match.Trim().Length > 0 && r.Name.Trim().Length > 0)
+            .Select(r => new AppRule { Match = r.Match.Trim(), Name = r.Name.Trim(), Color = r.Color })
+            .ToList();
+        _settings.Save();
+        Log.Info($"Adlandırma kuralları güncellendi ({_settings.AppRules.Count} kural)");
+        ReapplyRules();
+        _settingsUi?.SendState();
+    }
+
+    /// <summary>Kuralları geçmişteki bütün bildirimlere yeniden uygular.</summary>
+    private void ReapplyRules()
+    {
+        foreach (var i in _store.Items) AppRuleEngine.Apply(i, _settings.AppRules);
+        _store.NotifyChanged();
+    }
+
+    private void ShowRenameDialog(NotificationItem item)
+    {
+        using var dlg = new RenameDialog(item);
+        if (dlg.ShowDialog() != DialogResult.OK) return;
+        var rule = dlg.Rule;
+        var rules = _settings.AppRules
+            .Where(r => !string.Equals(r.Match, rule.Match, StringComparison.OrdinalIgnoreCase)).ToList();
+        rules.Insert(0, rule);
+        if (dlg.OnlyThis)
+        {
+            _settings.Filter = FilterMode.OnlyListed;
+            _settings.FilterApps = new List<string> { rule.Name };
+        }
+        SetAppRules(rules);
+    }
 
     public void SetFilterApps(List<string> apps)
     {

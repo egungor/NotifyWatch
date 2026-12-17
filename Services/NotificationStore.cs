@@ -25,8 +25,9 @@ internal sealed class NotificationStore
 
     private static string HistoryPath => Path.Combine(AppPaths.DataDir, "history.json");
 
+    // Asıl uygulama adıyla: adlandırma kuralı sonradan değişse de imza aynı kalır
     private static string Signature(NotificationItem i) =>
-        $"{i.AppName}|{i.Title}|{i.Body}|{i.ArrivedAt:yyyyMMddHHmmss}";
+        $"{(i.OriginalAppName.Length > 0 ? i.OriginalAppName : i.AppName)}|{i.Title}|{i.Body}|{i.ArrivedAt:yyyyMMddHHmmss}";
 
     public void RememberApp(string appId, string appName)
     {
@@ -56,6 +57,14 @@ internal sealed class NotificationStore
             OnChanged();
         }
         return added;
+    }
+
+    /// <summary>Öğeler yerinde değiştirildi (ör. adlandırma kuralları yeniden uygulandı): dinleyicileri uyar.</summary>
+    public void NotifyChanged()
+    {
+        KnownApps.Clear();
+        foreach (var i in _items) RememberApp(i.AppId, i.AppName);
+        OnChanged();
     }
 
     public void MarkRead(NotificationItem item)

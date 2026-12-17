@@ -160,6 +160,9 @@ internal sealed class SettingsProcess : IDisposable
                     _host.SetFilterApps(root.GetProperty("value").EnumerateArray()
                         .Select(x => x.GetString() ?? "").Where(x => x.Length > 0).ToList());
                     break;
+                case "appRules":
+                    _host.SetAppRules(SettingsWindow.ParseRules(root.GetProperty("value")));
+                    break;
                 case "action":
                     _host.RunAction(root.GetProperty("name").GetString() ?? "");
                     break;
@@ -341,6 +344,7 @@ internal static class SettingsChild
         public void SetStartup(bool enabled) => Send(new { type = "startup", value = enabled });
         public void SetPaused(bool paused) => Send(new { type = "pause", value = paused });
         public void SetFilterApps(List<string> apps) => Send(new { type = "filterApps", value = apps });
+        public void SetAppRules(List<AppRule> rules) => Send(new { type = "appRules", value = rules });
         public void RunAction(string name) => Send(new { type = "action", name });
     }
 }

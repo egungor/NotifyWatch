@@ -105,6 +105,7 @@ internal sealed class PopupForm : Form
     public event EventHandler? SettingsRequested;
     public event EventHandler? LayoutSaved;
     public event EventHandler<NotificationItem>? IgnoreAppRequested;
+    public event EventHandler<NotificationItem>? RenameRequested;
 
     public PopupForm(NotificationStore store, AppSettings settings)
     {
@@ -768,7 +769,7 @@ internal sealed class PopupForm : Form
         // Avatar
         int av = S(36);
         var avr = new Rectangle(r.X + S(12), r.Y + S(12), av, av);
-        using (var ab = new SolidBrush(Theme.AvatarColor(item.AppName))) g.FillEllipse(ab, avr);
+        using (var ab = new SolidBrush(Theme.AvatarColorFor(item))) g.FillEllipse(ab, avr);
         TextRenderer.DrawText(g, Initials(item.AppName), _avatarFont, avr, Color.White,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
 
@@ -997,7 +998,11 @@ internal sealed class PopupForm : Form
 
         if (_hover == Hit.ItemRemove) tip = "Listeden kaldır";
         else if (_hover == Hit.Item && _hoverRow >= 0 && _rows[_hoverRow].Item is { } it)
-            tip = $"{it.AppName}  —  {it.ArrivedAt:dd.MM.yyyy HH:mm:ss}{Environment.NewLine}{it.FullText}";
+            tip = $"{it.AppName}  —  {it.ArrivedAt:dd.MM.yyyy HH:mm:ss}{Environment.NewLine}{it.FullText}" +
+                  (it.OriginalAppName.Length > 0 && it.OriginalAppName != it.AppName || it.Site.Length > 0
+                      ? $"{Environment.NewLine}{Environment.NewLine}Kaynak: {(it.OriginalAppName.Length > 0 ? it.OriginalAppName : it.AppName)}" +
+                        (it.Site.Length > 0 ? $" · {it.Site}" : "")
+                      : "");
         else if (_hover == Hit.Grip) tip = "Boyutlandır";
         else if (_hover == Hit.MarkAll) tip = $"{_store.UnreadCount} bildirimi okundu say";
         else if (_hover == Hit.ClearMenu) tip = "Sil: okunmuşlar, eskiler ya da tümü";
@@ -1182,15 +1187,20 @@ internal sealed class PopupForm : Form
             try { Clipboard.SetText($"{_menuItem.AppName}{Environment.NewLine}{_menuItem.FullText}"); } catch { }
         });
         var remove = new ToolStripMenuItem("Listeden kaldır", null, (_, _) => { if (_menuItem != null) _store.Remove(_menuItem); });
+        var rename = new ToolStripMenuItem("Farklı adla göster…");
+        rename.Click += (_, _) => { if (_menuItem != null) RenameRequested?.Invoke(this, _menuItem); };
         var ignore = new ToolStripMenuItem("Bu uygulamayı yoksay");
         ignore.Click += (_, _) => { if (_menuItem != null) IgnoreAppRequested?.Invoke(this, _menuItem); };
 
-        _itemMenu.Items.AddRange(new ToolStripItem[] { read, copy, remove, new ToolStripSeparator(), ignore });
+        _itemMenu.Items.AddRange(new ToolStripItem[] { read, copy, remove, new ToolStripSeparator(), rename, ignore });
         _itemMenu.Opening += (_, e) =>
         {
             if (_menuItem == null) { e.Cancel = true; return; }
             read.Enabled = !_menuItem.IsRead;
             ignore.Text = $"\"{_menuItem.AppName}\" uygulamasını yoksay";
+            rename.Text = _menuItem.Site.Length > 0
+                ? $"\"{_menuItem.Site}\" bildirimlerini farklı adla göster…"
+                : $"\"{_menuItem.AppName}\" bildirimlerini farklı adla göster…";
         };
         ModernMenuRenderer.Apply(_itemMenu);
     }

@@ -115,13 +115,24 @@ internal static class Theme
 
     public static string ToHex(Color c) => $"#{c.R:x2}{c.G:x2}{c.B:x2}";
 
+    /// <summary>Avatar renkleri (ayarlar sayfasındaki AVATARS ile aynı sıra).</summary>
+    public static readonly string[] AvatarHex = { "#e8833f", "#4a8bdb", "#34a86a", "#9672de", "#e0628e", "#9a6410", "#2fa3a3", "#c4664a" };
+
     /// <summary>Uygulama adından kararlı bir avatar rengi.</summary>
     public static Color AvatarColor(string appName)
     {
-        string[] avatarHex = { "#e8833f", "#4a8bdb", "#34a86a", "#9672de", "#e0628e", "#d4a020", "#2fa3a3", "#c4664a" };
         uint h = 2166136261;
         foreach (char ch in appName.ToLowerInvariant()) { h ^= ch; h *= 16777619; }
-        var c = Hex(avatarHex[h % (uint)avatarHex.Length]);
+        return AvatarByIndex((int)(h % (uint)AvatarHex.Length));
+    }
+
+    /// <summary>Bildirimin avatar rengi: adlandırma kuralı renk verdiyse o, yoksa addan.</summary>
+    public static Color AvatarColorFor(Models.NotificationItem item) =>
+        item.ColorIndex >= 0 && item.ColorIndex < AvatarHex.Length ? AvatarByIndex(item.ColorIndex) : AvatarColor(item.AppName);
+
+    private static Color AvatarByIndex(int i)
+    {
+        var c = Hex(AvatarHex[i]);
         return Current.IsDark ? Mix(c, Color.White, 0.08) : c;
     }
 }

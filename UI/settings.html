@@ -100,6 +100,16 @@ input[type=range] { width: 200px; accent-color: var(--accent); }
 .tag button { border: 0; background: none; color: var(--muted); cursor: pointer; width: 20px; height: 20px; border-radius: 50%; font-size: 13px; line-height: 1; }
 .tag button:hover { background: var(--hover); color: var(--danger); }
 .empty { padding: 18px 0; color: var(--muted); text-align: center; }
+.rule { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.rule input[type=text] { flex: 1; min-width: 0; }
+.rule .arrow { color: var(--muted); flex: none; }
+.dot { width: 24px; height: 24px; border-radius: 50%; border: 0; cursor: pointer; flex: none; color: #fff; font: 600 11px "Segoe UI", sans-serif; }
+.iconbtn { border: 0; background: none; color: var(--muted); cursor: pointer; width: 28px; height: 28px; border-radius: 6px; flex: none; font-size: 14px; }
+.iconbtn:hover { background: var(--hover); color: var(--danger); }
+.site { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.site:last-child { border-bottom: 0; }
+.site .name { flex: 1; min-width: 0; }
+.site .name small { display: block; color: var(--muted); font-size: 12px; }
 .stat { display: flex; gap: 12px; margin: 4px 0 18px; }
 .stat div { flex: 1; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; }
 .stat b { display: block; font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -223,6 +233,16 @@ input[type=range] { width: 200px; accent-color: var(--accent); }
       <div id="appList"></div>
     </div>
     <div class="card">
+      <h3>Adlandırma kuralları</h3>
+      <p class="muted" style="font-size:13px">Tarayıcıda açık web uygulamalarının bildirimleri Windows'a "Microsoft Edge" ya da "Chrome" olarak gelir. Bir kuralla onları kendi adlarıyla, ayrı bir uygulama gibi görebilirsiniz. Örnek: <span class="mono">posta.kurum.gov.tr</span> → <b>Mail</b>. Birden çok koşul için <span class="mono">&amp;</span> kullanın.</p>
+      <div id="rules"></div>
+      <div class="row" style="min-height:0; border-bottom:0"><button class="b" id="addRule">+ Kural ekle</button></div>
+    </div>
+    <div class="card" id="sitesCard">
+      <h3>Tarayıcıdan bildirim gönderen siteler</h3>
+      <div id="sites"></div>
+    </div>
+    <div class="card">
       <h3>Elle ekle</h3>
       <p class="muted" style="font-size:13px">Uygulama adının ya da kimliğinin (AUMID) bir parçası. Örnek: <span class="mono">Teams</span>, <span class="mono">chrome</span></p>
       <div class="row" style="min-height:0"><input type="text" id="pattern" style="flex:1" placeholder="Ad ya da kimlik parçası"><button class="b primary" id="addPattern">Ekle</button></div>
@@ -343,10 +363,13 @@ function renderApps() {
   for (const app of S.apps) {
     const row = document.createElement("div"); row.className = "app";
     const av = document.createElement("div"); av.className = "avatar";
-    av.style.background = AVATARS[hash(app.name) % AVATARS.length]; av.textContent = initials(app.name);
+    const rule = app.id.startsWith("kural:") ? (S.s.AppRules || []).find(r => r.Name === app.name) : null;
+    av.style.background = rule && rule.Color >= 0 ? AVATARS[rule.Color] : AVATARS[hash(app.name) % AVATARS.length];
+    av.textContent = initials(app.name);
     const nm = document.createElement("div"); nm.className = "name";
     const t = document.createElement("div"); t.textContent = app.name;
-    const sm = document.createElement("small"); sm.textContent = app.id; sm.title = app.id;
+    const sm = document.createElement("small");
+    sm.textContent = rule ? "Adlandırma kuralı · " + rule.Match : app.id; sm.title = sm.textContent;
     nm.append(t, sm);
     const cnt = document.createElement("span"); cnt.className = "count"; cnt.textContent = app.count ? app.count + " bildirim" : "";
     const sw = document.createElement("label"); sw.className = "switch";
@@ -363,6 +386,53 @@ function renderApps() {
     const x = document.createElement("button"); x.textContent = "✕"; x.title = "Kaldır";
     x.onclick = () => { S.s.FilterApps = S.s.FilterApps.filter(q => q !== p); setApps(S.s.FilterApps); renderApps(); };
     tg.append(x); tags.append(tg);
+  }
+}
+
+// Adlandırma kuralları
+let rules = [];
+function sendRules() { send({ type: "appRules", value: rules.filter(r => r.Match.trim() && r.Name.trim()) }); toast("Kaydedildi"); }
+function colorOf(r) { return r.Color >= 0 ? AVATARS[r.Color] : AVATARS[hash(r.Name || "?") % AVATARS.length]; }
+function renderRules() {
+  const box = $("rules"); box.innerHTML = "";
+  if (!rules.length) box.innerHTML = '<div class="empty">Henüz kural yok.</div>';
+  rules.forEach((r, i) => {
+    const row = document.createElement("div"); row.className = "rule";
+    const m = document.createElement("input"); m.type = "text"; m.value = r.Match; m.placeholder = "içerirse (ör. posta.kurum.gov.tr)";
+    const a = document.createElement("span"); a.className = "arrow"; a.textContent = "→";
+    const n = document.createElement("input"); n.type = "text"; n.value = r.Name; n.placeholder = "şu adla göster (ör. Mail)";
+    const d = document.createElement("button"); d.className = "dot"; d.title = "Avatar rengi (tıklayarak değiştir)";
+    const paint = () => { d.style.background = colorOf(r); d.textContent = r.Name ? initials(r.Name) : "?"; };
+    paint();
+    m.onchange = () => { r.Match = m.value; sendRules(); };
+    n.oninput = paint;
+    n.onchange = () => { r.Name = n.value; paint(); sendRules(); };
+    d.onclick = () => { r.Color = r.Color + 1 >= AVATARS.length ? -1 : r.Color + 1; paint(); sendRules(); };
+    const x = document.createElement("button"); x.className = "iconbtn"; x.textContent = "✕"; x.title = "Kuralı sil";
+    x.onclick = () => { rules.splice(i, 1); renderRules(); sendRules(); };
+    row.append(m, a, n, d, x); box.append(row);
+  });
+}
+$("addRule").onclick = () => { rules.push({ Match: "", Name: "", Color: -1 }); renderRules(); const ins = $("rules").querySelectorAll("input"); if (ins.length) ins[ins.length - 2].focus(); };
+function renderSites() {
+  const sites = S.sites || [];
+  $("sitesCard").style.display = sites.length ? "" : "none";
+  const box = $("sites"); box.innerHTML = "";
+  for (const st of sites) {
+    const row = document.createElement("div"); row.className = "site";
+    const nm = document.createElement("div"); nm.className = "name";
+    const t = document.createElement("div"); t.className = "mono"; t.textContent = st.site;
+    const sm = document.createElement("small");
+    const ruled = st.shownAs && st.shownAs !== st.via;
+    sm.textContent = `${st.via} üzerinden · ${st.count} bildirim` + (ruled ? ` · "${st.shownAs}" olarak gösteriliyor` : "");
+    nm.append(t, sm);
+    row.append(nm);
+    if (!ruled) {
+      const b = document.createElement("button"); b.className = "b"; b.textContent = `"${st.suggest}" olarak göster`;
+      b.onclick = () => { rules.unshift({ Match: st.site, Name: st.suggest, Color: -1 }); renderRules(); sendRules(); };
+      row.append(b);
+    }
+    box.append(row);
   }
 }
 
@@ -403,6 +473,9 @@ function apply(st) {
     $("dataDir").textContent = st.dataDir;
     $("statTotal").textContent = st.stats.total; $("statUnread").textContent = st.stats.unread; $("statApps").textContent = st.apps.length;
     renderApps();
+    // Yazarken kuralları yeniden çizme (imleç kaybolmasın)
+    if (!$("rules").contains(document.activeElement)) { rules = (st.s.AppRules || []).map(r => ({ Match: r.Match, Name: r.Name, Color: r.Color })); renderRules(); }
+    renderSites();
     if (st.page && st.page !== (document.querySelector("section.active") || {}).id) showPage(st.page);
   } finally { suppress = false; }
 }

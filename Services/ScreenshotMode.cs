@@ -15,7 +15,11 @@ namespace NotifyWatch.Services;
 internal sealed class ScreenshotMode : ApplicationContext
 {
     private readonly string _dir;
-    private readonly AppSettings _settings = new() { PopupPinned = true, Filter = FilterMode.ExceptListed, FilterApps = new() { "Outlook" } };
+    private static readonly List<AppRule> DemoRules = new() { new AppRule { Match = "posta.kurum.gov.tr", Name = "Mail", Color = 1 } };
+    private readonly AppSettings _settings = new()
+    {
+        PopupPinned = true, Filter = FilterMode.ExceptListed, FilterApps = new() { "Outlook" }, AppRules = DemoRules
+    };
     private readonly NotificationStore _store = new(300);
     private readonly WinTimer _start = new() { Interval = 100 };
     private readonly WinTimer _watchdog = new() { Interval = 150_000 };
@@ -88,6 +92,7 @@ internal sealed class ScreenshotMode : ApplicationContext
         Log("tray tamam");
 
         await CaptureSettings();
+        SelfTestAppRules();
         await SelfTestSettingsProcess();
         await SelfTestWithoutWebView2();
         Log("ÖZ TEST BİTTİ: süreç ayakta");
@@ -115,6 +120,40 @@ internal sealed class ScreenshotMode : ApplicationContext
         {
             Environment.SetEnvironmentVariable("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", null);
         }
+    }
+
+    /// <summary>Tarayıcı bildirimlerinde site tanıma ve adlandırma kuralları.</summary>
+    private void SelfTestAppRules()
+    {
+        var (title, body, site) = Sources.DatabaseNotificationSource.ParseToast(
+            "<toast><visual><binding template=\"ToastGeneric\"><text>Yeni e-posta</text><text>Ahmet: Rapor ekte</text>" +
+            "<text placement=\"attribution\">posta.kurum.gov.tr</text></binding></visual></toast>");
+        Check("kural, XML site satırı", title == "Yeni e-posta" && body == "Ahmet: Rapor ekte" && site == "posta.kurum.gov.tr",
+            $"başlık={title} metin={body} site={site}");
+
+        var rules = new List<AppRule> { new() { Match = "posta.kurum", Name = "Mail", Color = 1 } };
+        var a = new NotificationItem { AppName = "Microsoft Edge", AppId = "MSEdge", Title = "Yeni e-posta", Body = "Ahmet: Rapor ekte\nvia posta.kurum.gov.tr" };
+        AppRuleEngine.Apply(a, rules);
+        Check("kural, Edge → Mail", a.AppName == "Mail" && a.AppId == "kural:Mail" && a.Site == "posta.kurum.gov.tr" && a.Body == "Ahmet: Rapor ekte" && a.ColorIndex == 1,
+            $"ad={a.AppName} site={a.Site} metin={a.Body} renk={a.ColorIndex}");
+
+        var b = new NotificationItem { AppName = "Microsoft Edge", AppId = "MSEdge", Title = "Hatırlatma", Body = "takvim.kurum.gov.tr" };
+        AppRuleEngine.Apply(b, rules);
+        Check("kural, eşleşmeyen site", b.AppName == "Microsoft Edge" && b.Site == "takvim.kurum.gov.tr", $"ad={b.AppName} site={b.Site}");
+
+        var c = new NotificationItem { AppName = "Microsoft Edge", AppId = "MSEdge", Title = "Yeni e-posta", Body = "x\nposta.kurum.gov.tr" };
+        AppRuleEngine.Apply(c, new List<AppRule> { new() { Match = "edge & posta", Name = "Mail" } });
+        Check("kural, & koşulu", c.AppName == "Mail", $"ad={c.AppName}");
+
+        var d = new NotificationItem { AppName = "Ev Notları", AppId = "Notes", Title = "posta.kurum.gov.tr", Body = "" };
+        AppRuleEngine.Apply(d, new List<AppRule>());
+        Check("kural, tarayıcı olmayanda site ayrılmaz", d.Site == "" && d.Title == "posta.kurum.gov.tr", $"site={d.Site}");
+
+        // Kural kaldırılınca asıl adına dönmeli
+        AppRuleEngine.Apply(a, new List<AppRule>());
+        Check("kural, kaldırınca geri dönüş", a.AppName == "Microsoft Edge" && a.AppId == "MSEdge", $"ad={a.AppName}");
+
+        Check("kural, ad önerisi", AppRuleEngine.SuggestName(a) == "Posta", $"öneri={AppRuleEngine.SuggestName(a)}");
     }
 
     private async Task<(bool Ready, string? Failed)> RunSettingsChild(string? args)
@@ -265,14 +304,20 @@ internal sealed class ScreenshotMode : ApplicationContext
         {
             N("Microsoft Teams", "MSTeams_8wekyb3d8bbwe!MSTeams", "Ayşe Yılmaz", "Toplantıyı 15:30'a alabilir miyiz? Sunum dosyasını da kanala yükledim.", TimeSpan.FromMinutes(0.5), false),
             N("Outlook", "Microsoft.Office.OUTLOOK.EXE.15", "Sprint 42 planlama", "Yarın 10:00 – Toplantı odası 3. Gündem: kapasite, öncelikler ve sürüm takvimi.", TimeSpan.FromMinutes(6), false),
+            N("Microsoft Edge", "MSEdge", "Bütçe 2027 taslağı", "Ahmet Demir: Son hali ekte, yarına kadar bakabilir misin?\nposta.kurum.gov.tr", TimeSpan.FromMinutes(14), false),
             N("WhatsApp", "5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App", "Ev", "Akşam ekmek alır mısın? 🙂", TimeSpan.FromMinutes(23), false),
+            N("Microsoft Edge", "MSEdge", "Toplantı daveti", "Perşembe 14:00 · Proje değerlendirme\ntakvim.kurum.gov.tr", TimeSpan.FromHours(3), true),
             N("Google Chrome", "Chrome", "GitHub", "egungor/NotifyWatch: Build #12 başarılı", TimeSpan.FromHours(2), true),
             N("Windows Güvenlik", "Microsoft.Windows.SecurityHealth", "Virüs ve tehdit koruması", "Tarama tamamlandı. Tehdit bulunamadı.", TimeSpan.FromHours(5), true),
             N("Microsoft Teams", "MSTeams_8wekyb3d8bbwe!MSTeams", "Mehmet Kaya", "Dünkü hata kaydını inceledim, düzeltme PR'ı hazır.", TimeSpan.FromHours(26), true),
             N("Outlook", "Microsoft.Office.OUTLOOK.EXE.15", "Fatura hazır", "Kasım ayı faturanız görüntülenmeye hazır.", TimeSpan.FromHours(30), true),
             N("Spotify", "Spotify", "Yeni çalma listesi", "Haftalık keşif listen güncellendi.", TimeSpan.FromDays(4), true),
         };
-        foreach (var i in items) store.RememberApp(i.AppId, i.AppName);
+        foreach (var i in items)
+        {
+            AppRuleEngine.Apply(i, DemoRules);
+            store.RememberApp(i.AppId, i.AppName);
+        }
         store.AddRange(items);
     }
 
@@ -297,13 +342,19 @@ internal sealed class ScreenshotMode : ApplicationContext
             {
                 id = kv.Key, name = kv.Value,
                 count = _store.Items.Count(i => i.AppId == kv.Key)
-            }).OrderByDescending(a => a.count).ToList()
+            }).OrderByDescending(a => a.count).ToList(),
+            ["sites"] = _store.Items.Where(i => i.Site.Length > 0)
+                .GroupBy(i => i.Site)
+                .Select(g => new { site = g.Key, via = g.First().OriginalAppName, shownAs = g.First().AppName, count = g.Count(),
+                    suggest = AppRuleEngine.SuggestName(g.First()) })
+                .ToList()
         };
 
         public void ApplySetting(string key, JsonElement value) => _lastAppliedSetting = $"{key}={value.GetRawText()}";
         public void SetStartup(bool enabled) { }
         public void SetPaused(bool paused) { }
         public void SetFilterApps(List<string> apps) { }
+        public void SetAppRules(List<AppRule> rules) { }
         public void RunAction(string name) { }
     }
 }
