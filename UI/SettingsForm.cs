@@ -33,15 +33,13 @@ internal sealed class SettingsForm : Form
         _s = settings;
 
         Text = "NotifyWatch – Ayarlar";
-        FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
         TopMost = true;
         AutoScaleMode = AutoScaleMode.Font;
         Font = new Font("Segoe UI", 9f);
-        AutoSize = true;
-        AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        FormBorderStyle = FormBorderStyle.Sizable;
         Padding = new Padding(12);
 
         _source.Items.AddRange(new object[]
@@ -165,19 +163,33 @@ internal sealed class SettingsForm : Form
         AcceptButton = ok;
         CancelButton = cancel;
 
+        // Düğmeler her zaman görünür alt şeritte; ayarlar alanı ekrana sığmazsa kaydırılır
         var buttons = new FlowLayoutPanel
         {
             FlowDirection = FlowDirection.RightToLeft,
+            Dock = DockStyle.Bottom,
             AutoSize = true,
-            Dock = DockStyle.Fill,
-            Margin = new Padding(0, 14, 0, 0)
+            Padding = new Padding(0, 10, 0, 0)
         };
         buttons.Controls.Add(cancel);
         buttons.Controls.Add(ok);
-        Full(buttons);
 
-        Controls.Add(table);
+        table.Dock = DockStyle.Top;
+        var scroller = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
+        scroller.Controls.Add(table);
+
+        Controls.Add(scroller);
+        Controls.Add(buttons);
         LoadFromSettings();
+
+        // Boyut: içeriğe göre, ama çalışma alanını aşmadan
+        var pref = table.GetPreferredSize(Size.Empty);
+        var wa = Screen.FromPoint(Cursor.Position).WorkingArea;
+        int chromeW = Width - ClientSize.Width, chromeH = Height - ClientSize.Height;
+        int w = pref.Width + Padding.Horizontal + SystemInformation.VerticalScrollBarWidth + 8 + chromeW;
+        int h = pref.Height + buttons.GetPreferredSize(Size.Empty).Height + Padding.Vertical + 8 + chromeH;
+        Size = new Size(Math.Min(w, wa.Width - 40), Math.Min(h, wa.Height - 40));
+        MinimumSize = new Size(Math.Min(w, 420), Math.Min(h, 320));
     }
 
     private void LoadFromSettings()
