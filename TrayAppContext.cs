@@ -72,13 +72,14 @@ internal sealed class TrayAppContext : ApplicationContext, ISettingsHost
         var readAll = new ToolStripMenuItem("Tümünü okundu say", null, (_, _) => { _store.MarkAllRead(); StopBlink(); });
         _pauseItem = new ToolStripMenuItem("Uyarıları duraklat", null, (_, _) => SetPaused(!_paused));
         var settingsItem = new ToolStripMenuItem("Ayarlar", null, (_, _) => OpenSettings());
+        var logItem = new ToolStripMenuItem("Sorun giderme kaydını aç", null, (_, _) => OpenLogFolder());
         _sourceItem = new ToolStripMenuItem("Kaynak: başlatılıyor…") { Enabled = false };
         var exit = new ToolStripMenuItem("Çıkış", null, (_, _) => ExitApp());
 
         _menu.Items.AddRange(new ToolStripItem[]
         {
             showItem, _pinItem, readAll, new ToolStripSeparator(),
-            _pauseItem, settingsItem, new ToolStripSeparator(),
+            _pauseItem, settingsItem, logItem, new ToolStripSeparator(),
             _sourceItem, exit
         });
         ModernMenuRenderer.Apply(_menu);
@@ -159,6 +160,7 @@ internal sealed class TrayAppContext : ApplicationContext, ISettingsHost
 
         if (src is null)
         {
+            Log.Error($"Bildirim kaynağı başlatılamadı (mod: {mode})");
             _sourceItem.Text = "Kaynak: kullanılamıyor";
             string hint = mode == SourceMode.Listener
                 ? "Ayarlar > Gizlilik > Bildirimler bölümünden bildirim erişimine izin verin ya da kaynağı 'Otomatik' yapın."
@@ -169,6 +171,7 @@ internal sealed class TrayAppContext : ApplicationContext, ISettingsHost
             return;
         }
 
+        Log.Info("Bildirim kaynağı: " + src.Name);
         _sourceItem.Text = "Kaynak: " + ShortSourceName(src);
         _firstPoll = true;
         _pollTimer.Interval = Math.Clamp(_settings.PollIntervalMs, 500, 10000);
@@ -194,6 +197,7 @@ internal sealed class TrayAppContext : ApplicationContext, ISettingsHost
         catch (Exception ex)
         {
             Debug.WriteLine("NotifyWatch poll hatası: " + ex);
+            if (_pollFailures == 0) Log.Error("Bildirim okunamadı", ex);
             _pollFailures++;
             if (_pollFailures >= 5 && _settings.Source == SourceMode.Auto && _source is ListenerNotificationSource)
                 switchToDatabase = true;
@@ -376,35 +380,55 @@ internal sealed class TrayAppContext : ApplicationContext, ISettingsHost
         }
         if (_fallbackSettings is { IsDisposed: false }) { _fallbackSettings.Activate(); return; }
 
-        var w = new SettingsWindow(this);
-        w.FormClosed += (_, _) => _settingsWindow = null;
-        w.InitializationFailed += (_, ex) =>
+        if (!SettingsWindow.TryGetRuntimeVersion(out _, out var runtimeError))
         {
-            Debug.WriteLine("WebView2 başlatılamadı: " + ex);
-            BeginOpenFallbackSettings();
-        };
-        _settingsWindow = w;
-        w.Show();
+            Log.Info($"WebView2 bulunamadı ({runtimeError?.GetType().Name}: {runtimeError?.Message}); klasik ayarlar açılıyor");
+            BeginOpenFallbackSettings(webView2Missing: true);
+            return;
+        }
+
+        try
+        {
+            var w = new SettingsWindow(this);
+            w.FormClosed += (_, _) => { if (ReferenceEquals(_settingsWindow, w)) _settingsWindow = null; };
+            w.InitializationFailed += (_, _) => BeginOpenFallbackSettings(webView2Missing: false);
+            _settingsWindow = w;
+            w.Show();
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Ayarlar penceresi oluşturulamadı", ex);
+            _settingsWindow = null;
+            BeginOpenFallbackSettings(webView2Missing: false);
+        }
     }
 
     /// <summary>WebView2 çalışma zamanı yoksa klasik ayarlar penceresi.</summary>
-    private void BeginOpenFallbackSettings()
+    private void BeginOpenFallbackSettings(bool webView2Missing)
     {
         _settingsWindow = null;
-        var dlg = new SettingsForm(_settings, _store.KnownApps);
+        if (_fallbackSettings is { IsDisposed: false }) { _fallbackSettings.Activate(); return; }
+
+        var dlg = new SettingsForm(_settings, _store.KnownApps, webView2Missing);
         _fallbackSettings = dlg;
         dlg.FormClosed += (_, _) =>
         {
-            if (dlg.DialogResult == DialogResult.OK)
+            // Modsuz pencere kapanınca kendini zaten yok eder; burada Dispose çağrılmaz
+            _fallbackSettings = null;
+            if (!dlg.Saved) return;
+            try
             {
                 StartupManager.SetEnabled(dlg.StartWithWindows);
                 _popup.Pinned = dlg.WantPinned;
                 AfterSettingsChanged(dlg.SourceChanged);
             }
-            _fallbackSettings = null;
-            dlg.Dispose();
+            catch (Exception ex)
+            {
+                Log.Error("Klasik ayarlar uygulanamadı", ex);
+            }
         };
         dlg.Show();
+        dlg.Activate();
     }
 
     private async void AfterSettingsChanged(bool sourceChanged)
@@ -543,6 +567,20 @@ internal sealed class TrayAppContext : ApplicationContext, ISettingsHost
     }
 
     #endregion
+
+    private static void OpenLogFolder()
+    {
+        try
+        {
+            Directory.CreateDirectory(Log.Dir);
+            var args = File.Exists(Log.FilePath) ? $"/select,\"{Log.FilePath}\"" : $"\"{Log.Dir}\"";
+            Process.Start(new ProcessStartInfo("explorer.exe", args) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Kayıt klasörü açılamadı", ex);
+        }
+    }
 
     private void ExitApp()
     {

@@ -46,6 +46,9 @@ jobs:
           $p = Start-Process -FilePath out/self-contained/NotifyWatch.exe -ArgumentList '--screenshots', "`"$shots`"" -PassThru
           if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Warning 'Ekran görüntüsü modu zaman aşımına uğradı' }
           if (Test-Path "$shots/screenshots.log") { Get-Content "$shots/screenshots.log" }
+          $applog = Join-Path $env:APPDATA 'NotifyWatch/logs/notifywatch.log'
+          if (Test-Path $applog) { Write-Host '--- notifywatch.log ---'; Get-Content $applog }
+          if (-not (Select-String -Path "$shots/screenshots.log" -Pattern 'ÖZ TEST BİTTİ' -Quiet)) { Write-Error 'Öz test tamamlanmadı (süreç çökmüş olabilir)'; exit 1 }
           Get-ChildItem $shots -Filter *.png | Format-Table Name, Length
 
       - uses: actions/upload-artifact@v4

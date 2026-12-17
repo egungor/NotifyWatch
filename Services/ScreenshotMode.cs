@@ -87,6 +87,56 @@ internal sealed class ScreenshotMode : ApplicationContext
         Log("tray tamam");
 
         await CaptureSettings();
+        await SelfTestWithoutWebView2();
+        Log("ÖZ TEST BİTTİ: süreç ayakta");
+    }
+
+    /// <summary>
+    /// WebView2 yokmuş gibi davran (tarayıcı klasörünü var olmayan bir yere yönlendir) ve
+    /// ayarların çökmeden klasik pencereye düştüğünü doğrula.
+    /// </summary>
+    private async Task SelfTestWithoutWebView2()
+    {
+        Environment.SetEnvironmentVariable("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", @"C:\yok\webview2");
+        try
+        {
+            bool available = SettingsWindow.TryGetRuntimeVersion(out var v, out var err);
+            Log($"öz test: çalışma zamanı algılandı={available} sürüm={v} hata={err?.GetType().Name}");
+
+            // Ön kontrol atlansa bile pencerenin kendisi güvenle yedeğe düşmeli
+            var host = new DemoHost(_settings, _store);
+            bool failedEvent = false;
+            var w = new SettingsWindow(host);
+            w.InitializationFailed += (_, ex) => { failedEvent = true; Log("öz test: InitializationFailed -> " + ex.GetType().Name); };
+            w.Show();
+            for (int i = 0; i < 100 && !failedEvent; i++) await Task.Delay(100);
+            await Task.Delay(800);
+            Log($"öz test: başarısızlık olayı={failedEvent}, pencere kapandı={w.IsDisposed}");
+
+            // Klasik yedek pencere (uyarı şeridiyle) açılıp kapanabilmeli
+            _settings.Theme = ThemeMode.Light;
+            Theme.Refresh();
+            var f = new SettingsForm(_settings, _store.KnownApps, webView2Missing: true)
+            {
+                StartPosition = FormStartPosition.Manual, Location = new Point(20, 20)
+            };
+            f.Show();
+            f.Refresh();
+            await Task.Delay(600);
+            using (var bmp = new Bitmap(f.Width, f.Height))
+            {
+                using (var g = Graphics.FromImage(bmp))
+                    g.CopyFromScreen(f.Location, Point.Empty, f.Size, CopyPixelOperation.SourceCopy);
+                bmp.Save(Path.Combine(_dir, "settings-fallback.png"), ImageFormat.Png);
+            }
+            f.Close();
+            await Task.Delay(200);
+            Log($"öz test: klasik pencere açıldı ve kapandı (dispose={f.IsDisposed})");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", null);
+        }
     }
 
     private void SaveTraySheet()

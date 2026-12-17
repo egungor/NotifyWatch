@@ -38,12 +38,34 @@ internal sealed class SettingsWindow : Form
     private readonly WebView2 _web;
     private readonly TaskCompletionSource<bool> _ready = new();
     private bool _webReady;
+    private bool _failed;
     private string? _page;
 
     /// <summary>WebView2 başlatılamazsa (çalışma zamanı yoksa) tetiklenir; çağıran yedek pencereyi açar.</summary>
     public event EventHandler<Exception>? InitializationFailed;
 
     public Task<bool> Ready => _ready.Task;
+
+    /// <summary>
+    /// Bilgisayarda kullanılabilir bir WebView2 çalışma zamanı var mı? Pencereyi açmadan önce sorulur;
+    /// yoksa doğrudan klasik ayarlar penceresi açılır.
+    /// </summary>
+    public static bool TryGetRuntimeVersion(out string? version, out Exception? error)
+    {
+        version = null;
+        error = null;
+        try
+        {
+            version = CoreWebView2Environment.GetAvailableBrowserVersionString();
+            return !string.IsNullOrEmpty(version);
+        }
+        catch (Exception ex)
+        {
+            // WebView2RuntimeNotFoundException, DllNotFoundException (WebView2Loader.dll yüklenemedi) vb.
+            error = ex;
+            return false;
+        }
+    }
 
     public SettingsWindow(ISettingsHost host)
     {
@@ -94,13 +116,43 @@ internal sealed class SettingsWindow : Form
             s.AreBrowserAcceleratorKeysEnabled = false;
 
             _web.CoreWebView2.WebMessageReceived += OnWebMessage;
+            _web.CoreWebView2.ProcessFailed += OnProcessFailed;
             _web.CoreWebView2.NavigateToString(LoadHtml());
+            Log.Info("Ayarlar penceresi açıldı (WebView2 " + _web.CoreWebView2.Environment.BrowserVersionString + ")");
         }
         catch (Exception ex)
         {
-            _ready.TrySetResult(false);
-            InitializationFailed?.Invoke(this, ex);
-            BeginInvoke(Close);
+            FailOver(ex);
+        }
+    }
+
+    /// <summary>WebView2 kullanılamıyor: kaydet, pencereyi gizle, yedek pencereye devret, güvenle kapat.</summary>
+    private void FailOver(Exception ex)
+    {
+        if (_failed) return;
+        _failed = true;
+        Log.Error("Ayarlar penceresi (WebView2) başlatılamadı; klasik pencereye geçiliyor", ex);
+        _ready.TrySetResult(false);
+        try { Hide(); } catch { }
+        try { InitializationFailed?.Invoke(this, ex); }
+        catch (Exception hex) { Log.Error("Yedek ayarlar penceresi açılamadı", hex); }
+        BeginInvoke(() =>
+        {
+            try { Close(); }
+            catch (Exception cex) { Log.Error("Ayarlar penceresi kapatılırken hata", cex); }
+        });
+    }
+
+    private void OnProcessFailed(object? sender, CoreWebView2ProcessFailedEventArgs e)
+    {
+        Log.Error($"WebView2 süreci hata verdi: {e.ProcessFailedKind}, sebep {e.Reason}, çıkış kodu {e.ExitCode}");
+        if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
+        {
+            FailOver(new InvalidOperationException("WebView2 tarayıcı süreci kapandı: " + e.Reason));
+        }
+        else
+        {
+            try { _web.Reload(); } catch { }
         }
     }
 

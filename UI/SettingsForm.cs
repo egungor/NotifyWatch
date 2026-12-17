@@ -24,9 +24,11 @@ internal sealed class SettingsForm : Form
     private readonly NumericUpDown _maxItems = new() { Minimum = 20, Maximum = 5000, Increment = 50, Width = 90 };
 
     public bool SourceChanged { get; private set; }
+    /// <summary>Kullanıcı "Kaydet"e bastı (pencere modsuz açıldığı için DialogResult yerine bu kullanılır).</summary>
+    public bool Saved { get; private set; }
     public bool StartWithWindows => _startup.Checked;
 
-    public SettingsForm(AppSettings settings, IReadOnlyDictionary<string, string> knownApps)
+    public SettingsForm(AppSettings settings, IReadOnlyDictionary<string, string> knownApps, bool webView2Missing = false)
     {
         _s = settings;
 
@@ -105,6 +107,33 @@ internal sealed class SettingsForm : Form
             Margin = new Padding(0, 12, 0, 4)
         };
 
+        if (webView2Missing)
+        {
+            var notice = new FlowLayoutPanel
+            {
+                AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false,
+                BackColor = Color.FromArgb(255, 244, 229), Padding = new Padding(10, 8, 10, 8), Margin = new Padding(0, 0, 0, 6)
+            };
+            notice.Controls.Add(new Label
+            {
+                AutoSize = true, MaximumSize = new Size(460, 0), ForeColor = Color.FromArgb(90, 50, 10),
+                Text = "Yeni görünümlü ayarlar penceresi için Microsoft Edge WebView2 Runtime gerekiyor ve bu bilgisayarda bulunamadı. " +
+                       "Şimdilik klasik ayarlar penceresi açıldı."
+            });
+            var link = new LinkLabel { AutoSize = true, Text = "WebView2 Runtime'ı indir (Microsoft)", Margin = new Padding(0, 6, 0, 0) };
+            link.LinkClicked += (_, _) =>
+            {
+                try
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                        "https://go.microsoft.com/fwlink/p/?LinkId=2124703") { UseShellExecute = true });
+                }
+                catch { }
+            };
+            notice.Controls.Add(link);
+            Full(notice);
+        }
+
         Full(Header("Kaynak"));
         Row("Bildirim kaynağı:", _source);
         Row("Yoklama aralığı:", Flow(_interval, new Label { Text = "ms", AutoSize = true, Margin = new Padding(3, 7, 3, 3) }));
@@ -129,9 +158,10 @@ internal sealed class SettingsForm : Form
         Full(Header("Genel"));
         Full(_startup);
 
-        var ok = new Button { Text = "Kaydet", DialogResult = DialogResult.OK, AutoSize = true };
-        var cancel = new Button { Text = "İptal", DialogResult = DialogResult.Cancel, AutoSize = true };
-        ok.Click += (_, _) => SaveToSettings();
+        var ok = new Button { Text = "Kaydet", AutoSize = true };
+        var cancel = new Button { Text = "İptal", AutoSize = true };
+        ok.Click += (_, _) => { SaveToSettings(); Saved = true; Close(); };
+        cancel.Click += (_, _) => Close();
         AcceptButton = ok;
         CancelButton = cancel;
 
