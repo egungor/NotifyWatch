@@ -186,9 +186,14 @@ jobs:
             }
           }
           gh release delete latest --yes --cleanup-tag 2>$null
-          gh release create latest @exes @previews `
-            --title "NotifyWatch $ver (son derleme)" --notes $notes --prerelease --target $env:GITHUB_SHA
-          if ($LASTEXITCODE -ne 0) { exit 1 }
+          # Silme GitHub tarafında hemen yansımayabiliyor: birkaç kez dene
+          $ok = $false
+          for ($i = 1; $i -le 6 -and -not $ok; $i++) {
+            gh release create latest @exes @previews `
+              --title "NotifyWatch $ver (son derleme)" --notes $notes --prerelease --target $env:GITHUB_SHA
+            if ($LASTEXITCODE -eq 0) { $ok = $true } else { Write-Host "latest oluşturulamadı, yeniden deneniyor ($i)"; Start-Sleep 10; gh release delete latest --yes --cleanup-tag 2>$null }
+          }
+          if (-not $ok) { exit 1 }
 
           # 2) Sürüme özel kalıcı release (v1.2.0 gibi); aynı sürümde tekrar push edilirse exe'ler güncellenir
           $tag = "v$ver"
