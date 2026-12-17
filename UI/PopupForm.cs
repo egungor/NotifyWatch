@@ -1005,7 +1005,7 @@ internal sealed class PopupForm : Form
                       : "");
         else if (_hover == Hit.Grip) tip = "Boyutlandır";
         else if (_hover == Hit.MarkAll) tip = $"{_store.UnreadCount} bildirimi okundu say";
-        else if (_hover == Hit.ClearMenu) tip = "Sil: okunmuşlar, eskiler ya da tümü";
+        else if (_hover == Hit.ClearMenu) tip = "Tümünü sil (sağ tık: yalnızca okunmuşlar ya da eskiler)";
         else if (_hover == Hit.Undo) tip = "Silinenleri geri getir";
 
         if (tip != _tip)
@@ -1032,6 +1032,13 @@ internal sealed class PopupForm : Form
 
         if (e.Button == MouseButtons.Right)
         {
+            if (hit == Hit.ClearMenu)
+            {
+                var cr = ActionRects().Clear;
+                _clearMenu.Show(this, new Point(cr.Right, cr.Bottom + S(4)), ToolStripDropDownDirection.BelowLeft);
+                Invalidate();
+                return;
+            }
             if ((hit == Hit.Item || hit == Hit.ItemRemove) && _rows[row].Item is { } item)
             {
                 _menuItem = item;
@@ -1097,9 +1104,8 @@ internal sealed class PopupForm : Form
                 Acknowledged?.Invoke(this, EventArgs.Empty);
                 break;
             case Hit.ClearMenu:
-                var cr = ActionRects().Clear;
-                _clearMenu.Show(this, new Point(cr.Right, cr.Bottom + S(4)), ToolStripDropDownDirection.BelowLeft);
-                Invalidate();
+                // Tek tıkla hepsini sil; alt bilgide birkaç saniye "Geri al" çıkar
+                DeleteWithUndo(_ => true);
                 break;
             case Hit.Undo:
                 UndoDelete();
