@@ -179,6 +179,60 @@ internal static class WebApps
         return found;
     }
 
+    private static readonly string[] BrowserProcs = { "msedge", "chrome" };
+
+    /// <summary>
+    /// Kimlik eşleşmezse yedek yol: tarayıcı sürecinin, başlığı "… - Microsoft Edge" / "… - Google Chrome"
+    /// ile bitmeyen (yani normal tarayıcı penceresi olmayan) üst pencereleri uygulama pencereleridir.
+    /// Başlığında ipuçlarından biri (kısayol adı, kural adı, site) geçen seçilir; hiçbiri geçmiyorsa ve
+    /// tek bir uygulama penceresi varsa o seçilir.
+    /// </summary>
+    public static IntPtr FindWindowByTitle(IEnumerable<string> hints, IReadOnlyCollection<string>? processNames = null)
+    {
+        var procs = processNames ?? BrowserProcs;
+        var keys = hints.Where(h => !string.IsNullOrWhiteSpace(h)).Select(h => h.Trim())
+                        .Where(h => h.Length >= 2).Distinct(StringComparer.CurrentCultureIgnoreCase).ToList();
+        var candidates = new List<(IntPtr H, string Title)>();
+        EnumWindows((h, _) =>
+        {
+            if (!IsWindowVisible(h) || GetWindow(h, 4) != IntPtr.Zero) return true;
+            var title = Normalize(GetTitle(h));
+            if (title.Length == 0) return true;
+            GetWindowThreadProcessId(h, out var pid);
+            string proc;
+            try { proc = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName; } catch { return true; }
+            if (!procs.Any(p => proc.Equals(p, StringComparison.OrdinalIgnoreCase))) return true;
+            if (title.EndsWith("Microsoft Edge", StringComparison.OrdinalIgnoreCase) ||
+                title.EndsWith("Google Chrome", StringComparison.OrdinalIgnoreCase) ||
+                title.EndsWith("Chromium", StringComparison.OrdinalIgnoreCase)) return true;
+            candidates.Add((h, title));
+            return true;
+        }, IntPtr.Zero);
+
+        foreach (var k in keys)
+        {
+            var hit = candidates.FirstOrDefault(c => c.Title.Contains(k, StringComparison.CurrentCultureIgnoreCase));
+            if (hit.H != IntPtr.Zero)
+            {
+                Log.Info($"Uygulama penceresi başlıktan bulundu: \"{hit.Title}\" (ipucu: {k})");
+                return hit.H;
+            }
+        }
+        if (candidates.Count == 1)
+        {
+            Log.Info($"Uygulama penceresi tek aday olarak seçildi: \"{candidates[0].Title}\"");
+            return candidates[0].H;
+        }
+        Log.Info($"Başlıktan da bulunamadı. İpuçları: {string.Join(", ", keys)}; uygulama penceresi adayları: " +
+                 (candidates.Count > 0 ? string.Join(" | ", candidates.Select(c => "\"" + c.Title + "\"")) : "yok"));
+        return IntPtr.Zero;
+    }
+
+    /// <summary>Başlıktaki görünmez karakterleri atar (Edge "Microsoft\u200b Edge" yazar).</summary>
+    private static string Normalize(string s) =>
+        new string(s.Where(c => c != '\u200b' && c != '\u200c' && c != '\u200d' && c != '\u200e' && c != '\u200f' && c != '\ufeff').ToArray())
+            .Replace("  ", " ").Trim();
+
     /// <summary>Tanı için: tarayıcı süreçlerinin görünür pencerelerini ve kimliklerini kayda yazar.</summary>
     private static void LogBrowserWindows(WebApp app)
     {

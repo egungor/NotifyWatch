@@ -263,6 +263,20 @@ internal sealed class ScreenshotMode : ApplicationContext
         bool rc = WebApps.SetWindowRelaunch(win.Handle, "\"C:\\x\\msedge_proxy.exe\" --profile-directory=Default --app-id=" + appId);
         Check("uygulama, yeniden başlatma komutundan pencere bulunur", reset && rc && WebApps.FindWindow(app) == win.Handle, $"reset={reset} rc={rc}");
         Check("uygulama, bulunan pencere öne gelir", WebApps.Focus(win.Handle), "");
+
+        // Kimlik yokken başlıktan bulma (Edge 121 gibi): normal tarayıcı penceresi elenir, ipucu eşleşir
+        WebApps.SetWindowAumid(win.Handle, "BaskaBirSey");
+        WebApps.SetWindowRelaunch(win.Handle, "yok");
+        win.Text = "Posta - Gelen Kutusu (3)";
+        using var browserWin = new Form { Text = "posta.kurum.gov.tr - Kişisel - Microsoft\u200b Edge", ShowInTaskbar = true, StartPosition = FormStartPosition.Manual, Location = new Point(360, 40), Size = new Size(300, 200) };
+        browserWin.Show();
+        Application.DoEvents();
+        var self = new[] { System.Diagnostics.Process.GetCurrentProcess().ProcessName };
+        Check("uygulama, kimlik yokken başlıktan bulunur",
+              WebApps.FindWindowByTitle(new[] { "Posta", "Mail" }, self) == win.Handle, "");
+        Check("uygulama, normal tarayıcı penceresi seçilmez",
+              WebApps.FindWindowByTitle(new[] { "posta.kurum.gov.tr" }, self) != browserWin.Handle, "");
+        browserWin.Close();
         win.Close();
     }
 

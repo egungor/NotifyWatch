@@ -2,6 +2,11 @@
 
 Sürüm numarası `NotifyWatch.csproj` içindeki `<Version>` alanından gelir. Her sürümün dosyaları [Releases](https://github.com/egungor/NotifyWatch/releases) sayfasında `v<sürüm>` etiketiyle durur.
 
+## [1.7.4] — 2026-12-25
+
+### Düzeltildi
+- Edge 121 gibi uygulama penceresini kimlikle işaretlemeyen sürümlerde açık pencere bulunamıyordu. Yedek yol: tarayıcı sürecinin başlığı "… - Microsoft Edge" ile bitmeyen pencereleri uygulama penceresi sayılır; başlığında kısayol adı, kural adı ya da site geçen öne getirilir (tek aday varsa o). Bulunamazsa adaylar kayda yazılır.
+
 ## [1.7.3] — 2026-12-25
 
 ### Düzeltildi

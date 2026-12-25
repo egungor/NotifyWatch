@@ -73,15 +73,22 @@ internal static class AppLauncher
                     detail = "bağlantı: " + target;
                     return true;
                 case LaunchKind.Shortcut:
+                    var hints = Hints(item);
                     if (WebApps.FromTarget(target) is { } byId)
                     {
-                        if (WebApps.Focus(WebApps.FindWindow(byId))) { detail = "açık pencere öne getirildi: " + byId.AppId; return true; }
+                        var hw = WebApps.FindWindow(byId);
+                        if (hw == IntPtr.Zero) hw = WebApps.FindWindowByTitle(hints);
+                        if (WebApps.Focus(hw)) { detail = "açık pencere öne getirildi: " + byId.AppId; return true; }
                         return WebApps.LaunchById(target, out detail);
                     }
                     var app = WebApps.ReadShortcut(target);
-                    if (app != null && WebApps.Focus(WebApps.FindWindow(app)))
+                    var h = app != null ? WebApps.FindWindow(app) : IntPtr.Zero;
+                    if (h == IntPtr.Zero)
+                        h = WebApps.FindWindowByTitle((app != null ? new[] { app.Name } : Array.Empty<string>())
+                            .Concat(new[] { Path.GetFileNameWithoutExtension(target) }).Concat(hints));
+                    if (WebApps.Focus(h))
                     {
-                        detail = $"açık pencere öne getirildi: {app.Name}";
+                        detail = $"açık pencere öne getirildi: {app?.Name ?? target}";
                         return true;
                     }
                     if (!File.Exists(target)) { detail = "kısayol bulunamadı: " + target; return false; }
@@ -103,6 +110,18 @@ internal static class AppLauncher
         {
             detail = $"{kind} {target}: {ex.Message}";
             return false;
+        }
+    }
+
+    /// <summary>Pencere başlığında aranacak ipuçları: görünen ad, site, sitenin ilk parçası.</summary>
+    private static IEnumerable<string> Hints(NotificationItem item)
+    {
+        yield return item.AppName;
+        if (item.Site.Length > 0)
+        {
+            yield return item.Site;
+            var first = item.Site.Split('.', ':')[0];
+            if (first.Length >= 3 && !first.Equals("www", StringComparison.OrdinalIgnoreCase)) yield return first;
         }
     }
 
