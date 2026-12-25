@@ -19,6 +19,9 @@ public sealed class NotificationItem
     /// <summary>Tarayıcı bildirimlerinde bildirimi gönderen site (ör. "posta.kurum.gov.tr"); yoksa boş.</summary>
     public string Site { get; set; } = "";
 
+    /// <summary>Bildirimin kendi açılış bağlantısı (toast XML'inde activationType="protocol" ya da http(s) launch); yoksa boş.</summary>
+    public string Launch { get; set; } = "";
+
     /// <summary>Adlandırma kuralının verdiği avatar rengi (Theme.AvatarHex sırası); -1 = addan otomatik.</summary>
     public int ColorIndex { get; set; } = -1;
 

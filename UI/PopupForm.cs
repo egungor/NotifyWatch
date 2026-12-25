@@ -127,6 +127,8 @@ internal sealed class PopupForm : Form
     public event EventHandler? LayoutSaved;
     public event EventHandler<NotificationItem>? IgnoreAppRequested;
     public event EventHandler<NotificationItem>? RenameRequested;
+    /// <summary>Bildirimin uygulamasını / sayfasını açma isteği (tıklama ya da menü).</summary>
+    public event EventHandler<NotificationItem>? OpenRequested;
 
     public PopupForm(NotificationStore store, AppSettings settings)
     {
@@ -1575,7 +1577,10 @@ internal sealed class PopupForm : Form
             case Hit.Item:
                 if (ItemAt(hit, idx) is { } it)
                 {
-                    _store.MarkRead(it);
+                    if (_settings.ClickAction == ClickAction.OpenApp && OpenRequested != null)
+                        OpenRequested.Invoke(this, it); // açar ve okundu sayar
+                    else
+                        _store.MarkRead(it);
                     Acknowledged?.Invoke(this, EventArgs.Empty);
                 }
                 break;
@@ -1669,6 +1674,7 @@ internal sealed class PopupForm : Form
 
     private void BuildItemMenu()
     {
+        var open = new ToolStripMenuItem("Uygulamayı aç", null, (_, _) => { if (_menuItem != null) OpenRequested?.Invoke(this, _menuItem); });
         var read = new ToolStripMenuItem("Okundu işaretle", null, (_, _) => { if (_menuItem != null) _store.MarkRead(_menuItem); });
         var copy = new ToolStripMenuItem("Metni kopyala", null, (_, _) =>
         {
@@ -1681,12 +1687,15 @@ internal sealed class PopupForm : Form
         var ignore = new ToolStripMenuItem("Bu uygulamayı yoksay");
         ignore.Click += (_, _) => { if (_menuItem != null) IgnoreAppRequested?.Invoke(this, _menuItem); };
 
-        _itemMenu.Items.AddRange(new ToolStripItem[] { read, copy, remove, new ToolStripSeparator(), rename, ignore });
+        _itemMenu.Items.AddRange(new ToolStripItem[] { open, read, copy, remove, new ToolStripSeparator(), rename, ignore });
         _itemMenu.Opening += (_, e) =>
         {
             if (_menuItem == null) { e.Cancel = true; return; }
             read.Enabled = !_menuItem.IsRead;
             ignore.Text = $"\"{_menuItem.AppName}\" uygulamasını yoksay";
+            open.Text = _menuItem.Site.Length > 0 && _menuItem.AppName == _menuItem.OriginalAppName
+                ? $"\"{_menuItem.Site}\" sitesini aç"
+                : $"\"{_menuItem.AppName}\" uygulamasını aç";
             rename.Text = _menuItem.Site.Length > 0
                 ? $"\"{_menuItem.Site}\" bildirimlerini farklı adla göster…"
                 : $"\"{_menuItem.AppName}\" bildirimlerini farklı adla göster…";

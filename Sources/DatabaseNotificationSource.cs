@@ -79,7 +79,7 @@ internal sealed class DatabaseNotificationSource : INotificationSource
             }
 
             string aumid = r.IsDBNull(3) ? "" : r.GetString(3);
-            var (title, body, site) = ParseToast(xml);
+            var (title, body, site, launch) = ParseToast(xml);
 
             result.Add(new NotificationItem
             {
@@ -89,6 +89,7 @@ internal sealed class DatabaseNotificationSource : INotificationSource
                 Title = title,
                 Body = body,
                 Site = site,
+                Launch = launch,
                 ArrivedAt = arrived,
                 IsRead = false
             });
@@ -102,12 +103,23 @@ internal sealed class DatabaseNotificationSource : INotificationSource
     /// Toast XML'inden başlık, metin ve site. Tarayıcı bildirimlerinde site, placement="attribution"
     /// satırındadır (Windows bunu "Microsoft Edge · site" olarak gösterir); metne karıştırılmaz.
     /// </summary>
-    internal static (string Title, string Body, string Site) ParseToast(string xml)
+    internal static (string Title, string Body, string Site, string Launch) ParseToast(string xml)
     {
-        if (string.IsNullOrWhiteSpace(xml)) return ("(metin yok)", "", "");
+        if (string.IsNullOrWhiteSpace(xml)) return ("(metin yok)", "", "", "");
         try
         {
             var doc = XDocument.Parse(xml);
+
+            // Açılış bağlantısı: <toast activationType="protocol" launch="msteams:..."> ya da launch="https://..."
+            string launch = "";
+            var toast = doc.Root;
+            var la = ((string?)toast?.Attribute("launch"))?.Trim() ?? "";
+            var at = (string?)toast?.Attribute("activationType") ?? "";
+            if (la.Length > 0 && (at.Equals("protocol", StringComparison.OrdinalIgnoreCase) ||
+                                  la.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                                  la.StartsWith("https://", StringComparison.OrdinalIgnoreCase)))
+                launch = la;
+
             var binding = doc.Descendants().FirstOrDefault(e => e.Name.LocalName == "binding");
             var scope = (XContainer?)binding ?? doc;
             var all = scope.Descendants().Where(e => e.Name.LocalName == "text").ToList();
@@ -123,12 +135,12 @@ internal sealed class DatabaseNotificationSource : INotificationSource
             }
 
             var texts = all.Select(e => e.Value.Trim()).Where(t => t.Length > 0).ToList();
-            if (texts.Count == 0) return ("(metin yok)", "", site);
-            return (texts[0], string.Join(Environment.NewLine, texts.Skip(1)), site);
+            if (texts.Count == 0) return ("(metin yok)", "", site, launch);
+            return (texts[0], string.Join(Environment.NewLine, texts.Skip(1)), site, launch);
         }
         catch
         {
-            return ("(okunamayan bildirim)", "", "");
+            return ("(okunamayan bildirim)", "", "", "");
         }
     }
 

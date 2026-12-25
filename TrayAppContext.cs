@@ -63,6 +63,7 @@ internal sealed class TrayAppContext : ApplicationContext, ISettingsHost
         _popup.LayoutSaved += (_, _) => _settings.Save();
         _popup.IgnoreAppRequested += (_, item) => IgnoreApp(item);
         _popup.RenameRequested += (_, item) => ShowRenameDialog(item);
+        _popup.OpenRequested += (_, item) => OpenNotificationApp(item);
 
         // --- Tray menüsü ---
         _menu = new ContextMenuStrip();
@@ -549,6 +550,9 @@ internal sealed class TrayAppContext : ApplicationContext, ISettingsHost
                     _settings.PopupStyle = Enum.Parse<PopupStyle>(value.GetString()!);
                     Log.Info("Popup tasarımı: " + _settings.PopupStyle);
                     break;
+                case nameof(AppSettings.ClickAction):
+                    _settings.ClickAction = Enum.Parse<ClickAction>(value.GetString()!);
+                    break;
                 case nameof(AppSettings.PopupOpacity): _settings.PopupOpacity = Math.Clamp(value.GetDouble(), 0.5, 1.0); break;
                 case nameof(AppSettings.MaxItems): _settings.MaxItems = Math.Clamp(value.GetInt32(), 20, 5000); break;
                 case nameof(AppSettings.Theme):
@@ -581,7 +585,7 @@ internal sealed class TrayAppContext : ApplicationContext, ISettingsHost
     {
         _settings.AppRules = rules
             .Where(r => r.Match.Trim().Length > 0 && r.Name.Trim().Length > 0)
-            .Select(r => new AppRule { Match = r.Match.Trim(), Name = r.Name.Trim(), Color = r.Color })
+            .Select(r => new AppRule { Match = r.Match.Trim(), Name = r.Name.Trim(), Color = r.Color, Open = (r.Open ?? "").Trim() })
             .ToList();
         _settings.Save();
         Log.Info($"Adlandırma kuralları güncellendi ({_settings.AppRules.Count} kural)");
@@ -594,6 +598,23 @@ internal sealed class TrayAppContext : ApplicationContext, ISettingsHost
     {
         foreach (var i in _store.Items) AppRuleEngine.Apply(i, _settings.AppRules);
         _store.NotifyChanged();
+    }
+
+    /// <summary>Bildirimin uygulamasını / sayfasını açar, okundu sayar; sabit değilse popup'ı kapatır.</summary>
+    private void OpenNotificationApp(NotificationItem item)
+    {
+        _store.MarkRead(item);
+        StopBlink();
+        if (AppLauncher.Open(item, _settings.AppRules, out var detail))
+        {
+            Log.Info($"Bildirim açıldı ({item.AppName}) → {detail}");
+            if (!_popup.Pinned) _popup.Hide();
+        }
+        else
+        {
+            Log.Info($"Bildirim açılamadı ({item.AppName}): {detail}");
+            ShowOwnBalloon("NotifyWatch", $"\"{item.AppName}\" açılamadı. Adlandırma kuralına açılacak bir adres ekleyebilirsiniz.", ToolTipIcon.Info);
+        }
     }
 
     private void ShowRenameDialog(NotificationItem item)

@@ -11,11 +11,12 @@ internal sealed class RenameDialog : Form
 {
     private readonly TextBox _match = new() { Width = 300 };
     private readonly TextBox _name = new() { Width = 300 };
+    private readonly TextBox _open = new() { Width = 300, PlaceholderText = "boş: NotifyWatch kendisi bulur" };
     private readonly CheckBox _onlyThis = new() { AutoSize = true, Text = "Yalnızca bu uygulamanın bildirimlerini izle" };
     private readonly FlowLayoutPanel _swatches = new() { AutoSize = true, WrapContents = false, Margin = new Padding(0, 2, 0, 0) };
     private int _color = -1;
 
-    public AppRule Rule => new() { Match = _match.Text.Trim(), Name = _name.Text.Trim(), Color = _color };
+    public AppRule Rule => new() { Match = _match.Text.Trim(), Name = _name.Text.Trim(), Color = _color, Open = _open.Text.Trim() };
     public bool OnlyThis => _onlyThis.Checked;
 
     public RenameDialog(NotificationItem item)
@@ -34,6 +35,7 @@ internal sealed class RenameDialog : Form
 
         _match.Text = AppRuleEngine.SuggestMatch(item);
         _name.Text = AppRuleEngine.SuggestName(item);
+        if (item.Site.Length > 0) _open.Text = "https://" + item.Site;
 
         var source = item.OriginalAppName.Length > 0 ? item.OriginalAppName : item.AppName;
         var info = new Label
@@ -85,6 +87,13 @@ internal sealed class RenameDialog : Form
         });
         table.Controls.Add(new Label { AutoSize = true, Text = "Şu adla gösterilsin", Margin = new Padding(0, 4, 0, 2) });
         table.Controls.Add(_name);
+        table.Controls.Add(new Label { AutoSize = true, Text = "Bildirime tıklayınca açılacak adres (isteğe bağlı)", Margin = new Padding(0, 10, 0, 2) });
+        table.Controls.Add(_open);
+        table.Controls.Add(new Label
+        {
+            AutoSize = true, ForeColor = SystemColors.GrayText, Margin = new Padding(0, 2, 0, 0),
+            Text = "Ör. web posta istemcisinin adresi: http://posta.kurum.gov.tr"
+        });
         table.Controls.Add(new Label { AutoSize = true, Text = "Avatar rengi", Margin = new Padding(0, 10, 0, 2) });
         table.Controls.Add(_swatches);
         _onlyThis.Margin = new Padding(0, 12, 0, 0);

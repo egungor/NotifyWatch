@@ -22,6 +22,17 @@ public sealed class AppRule
     public string Name { get; set; } = "";
     /// <summary>Avatar rengi (Theme.AvatarHex sırası); -1 = otomatik.</summary>
     public int Color { get; set; } = -1;
+    /// <summary>Bildirime tıklanınca açılacak adres (isteğe bağlı), ör. "http://posta.kurum.gov.tr".</summary>
+    public string Open { get; set; } = "";
+}
+
+/// <summary>Popup'ta bildirime tıklanınca ne olsun.</summary>
+public enum ClickAction
+{
+    /// <summary>İlgili uygulamayı / sayfayı aç ve okundu say.</summary>
+    OpenApp,
+    /// <summary>Yalnızca okundu say.</summary>
+    MarkRead
 }
 
 /// <summary>Popup tasarımı (Ayarlar → Popup).</summary>
@@ -79,6 +90,7 @@ public sealed class AppSettings
     public int PopupHeight { get; set; } = 440;
     public double PopupOpacity { get; set; } = 0.97;
     public PopupStyle PopupStyle { get; set; } = PopupStyle.Minimal;
+    public ClickAction ClickAction { get; set; } = ClickAction.OpenApp;
 
     public ThemeMode Theme { get; set; } = ThemeMode.System;
     /// <summary>Theme.AccentHex dizisindeki sıra (0 = turuncu).</summary>

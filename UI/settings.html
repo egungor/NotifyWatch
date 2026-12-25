@@ -100,7 +100,9 @@ input[type=range] { width: 200px; accent-color: var(--accent); }
 .tag button { border: 0; background: none; color: var(--muted); cursor: pointer; width: 20px; height: 20px; border-radius: 50%; font-size: 13px; line-height: 1; }
 .tag button:hover { background: var(--hover); color: var(--danger); }
 .empty { padding: 18px 0; color: var(--muted); text-align: center; }
-.rule { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.rule { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.rule .open { flex: 1 0 100%; display: flex; align-items: center; gap: 8px; padding-left: 2px; }
+.rule .open span { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .rule input[type=text] { flex: 1; min-width: 0; }
 .rule .arrow { color: var(--muted); flex: none; }
 .dot { width: 24px; height: 24px; border-radius: 50%; border: 0; cursor: pointer; flex: none; color: #fff; font: 600 11px "Segoe UI", sans-serif; }
@@ -261,6 +263,11 @@ input[type=range] { width: 200px; accent-color: var(--accent); }
       </div>
     </div>
     <div class="card">
+      <div class="row"><div class="label"><span>Bildirime tıklayınca</span><small>Uygulama, bildirimin bağlantısı ya da kuraldaki adres açılır.</small></div>
+        <select data-setting="ClickAction">
+          <option value="OpenApp">Uygulamayı aç ve okundu say</option>
+          <option value="MarkRead">Yalnızca okundu say</option>
+        </select></div>
       <div class="row"><div class="label"><span>Sabitle</span><small>Popup her zaman açık ve en üstte kalır; konumu ve boyutu hatırlanır.</small></div>
         <label class="switch"><input type="checkbox" data-setting-bool="PopupPinned"><span></span></label></div>
       <div class="row"><div class="label"><span>Başlığa küçült</span><small>Sabitken yalnız ince bir şerit kalır: okunmamış sayısı ve son bildirim.</small></div>
@@ -482,10 +489,15 @@ function renderRules() {
     d.onclick = () => { r.Color = r.Color + 1 >= AVATARS.length ? -1 : r.Color + 1; paint(); sendRules(); };
     const x = document.createElement("button"); x.className = "iconbtn"; x.textContent = "✕"; x.title = "Kuralı sil";
     x.onclick = () => { rules.splice(i, 1); renderRules(); sendRules(); };
-    row.append(m, a, n, d, x); box.append(row);
+    const op = document.createElement("div"); op.className = "open";
+    const ol = document.createElement("span"); ol.textContent = "tıklayınca aç:";
+    const o = document.createElement("input"); o.type = "text"; o.value = r.Open || ""; o.placeholder = "isteğe bağlı, ör. http://posta.kurum.gov.tr";
+    o.onchange = () => { r.Open = o.value; sendRules(); };
+    op.append(ol, o);
+    row.append(m, a, n, d, x, op); box.append(row);
   });
 }
-$("addRule").onclick = () => { rules.push({ Match: "", Name: "", Color: -1 }); renderRules(); const ins = $("rules").querySelectorAll("input"); if (ins.length) ins[ins.length - 2].focus(); };
+$("addRule").onclick = () => { rules.push({ Match: "", Name: "", Color: -1, Open: "" }); renderRules(); const ins = $("rules").querySelectorAll("input"); if (ins.length >= 3) ins[ins.length - 3].focus(); };
 function renderSites() {
   const sites = S.sites || [];
   $("sitesCard").style.display = sites.length ? "" : "none";
@@ -501,7 +513,7 @@ function renderSites() {
     row.append(nm);
     if (!ruled) {
       const b = document.createElement("button"); b.className = "b"; b.textContent = `"${st.suggest}" olarak göster`;
-      b.onclick = () => { rules.unshift({ Match: st.site, Name: st.suggest, Color: -1 }); renderRules(); sendRules(); };
+      b.onclick = () => { rules.unshift({ Match: st.site, Name: st.suggest, Color: -1, Open: "" }); renderRules(); sendRules(); };
       row.append(b);
     }
     box.append(row);
@@ -547,7 +559,7 @@ function apply(st) {
     $("statTotal").textContent = st.stats.total; $("statUnread").textContent = st.stats.unread; $("statApps").textContent = st.apps.length;
     renderApps();
     // Yazarken kuralları yeniden çizme (imleç kaybolmasın)
-    if (!$("rules").contains(document.activeElement)) { rules = (st.s.AppRules || []).map(r => ({ Match: r.Match, Name: r.Name, Color: r.Color })); renderRules(); }
+    if (!$("rules").contains(document.activeElement)) { rules = (st.s.AppRules || []).map(r => ({ Match: r.Match, Name: r.Name, Color: r.Color, Open: r.Open || "" })); renderRules(); }
     renderSites();
     if (st.page && st.page !== (document.querySelector("section.active") || {}).id) showPage(st.page);
   } finally { suppress = false; }

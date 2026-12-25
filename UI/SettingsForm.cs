@@ -20,6 +20,7 @@ internal sealed class SettingsForm : Form
     private readonly NumericUpDown _autoHide = new() { Minimum = 2, Maximum = 120, Width = 70 };
     private readonly CheckBox _pinned = new() { Text = "Popup'ı sabitle (her zaman açık, en üstte)", AutoSize = true };
     private readonly CheckBox _startup = new() { Text = "Windows ile birlikte başlat", AutoSize = true };
+    private readonly ComboBox _click = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
     private readonly ComboBox _style = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
     private readonly TrackBar _opacity = new() { Minimum = 50, Maximum = 100, TickFrequency = 10, Width = 200 };
     private readonly Label _opacityValue = new() { AutoSize = true };
@@ -167,7 +168,7 @@ internal sealed class SettingsForm : Form
         Row("Uygulamalar\n(her satıra bir ad\nveya AUMID parçası):", _apps);
         Row("Görülenler:", Flow(_knownApps, addBtn));
 
-        Row("Adlandırma kuralları\n(her satıra:\niçerirse = ad):", _rules);
+        Row("Adlandırma kuralları\n(her satıra:\niçerirse = ad | adres):", _rules);
 
         Full(Header("Uyarı"));
         Full(_blink);
@@ -179,6 +180,8 @@ internal sealed class SettingsForm : Form
         Full(Header("Popup"));
         _style.Items.AddRange(new object[] { "Minimal liste", "Kartlar", "Uygulama yığınları", "Zaman çizelgesi", "Simge ızgarası" });
         Row("Tasarım:", _style);
+        _click.Items.AddRange(new object[] { "Uygulamayı aç ve okundu say", "Yalnızca okundu say" });
+        Row("Bildirime tıklayınca:", _click);
         Full(_pinned);
         Row("Opaklık:", Flow(_opacity, _opacityValue));
         Row("Geçmiş limiti:", Flow(_maxItems, new Label { Text = "kayıt", AutoSize = true, Margin = new Padding(3, 7, 3, 3) }));
@@ -228,7 +231,7 @@ internal sealed class SettingsForm : Form
         _interval.Value = Math.Clamp(_s.PollIntervalMs, 500, 10000);
         _filterMode.SelectedIndex = (int)_s.Filter;
         _apps.Lines = _s.FilterApps.ToArray();
-        _rules.Lines = _s.AppRules.Select(r => $"{r.Match} = {r.Name}").ToArray();
+        _rules.Lines = _s.AppRules.Select(r => r.Open.Length > 0 ? $"{r.Match} = {r.Name} | {r.Open}" : $"{r.Match} = {r.Name}").ToArray();
         _blink.Checked = _s.BlinkTrayIcon;
         _sound.Checked = _s.PlaySound;
         _balloon.Checked = _s.ShowBalloon;
@@ -236,6 +239,7 @@ internal sealed class SettingsForm : Form
         _autoHide.Value = Math.Clamp(_s.AutoHideSeconds, 2, 120);
         _pinned.Checked = _s.PopupPinned;
         _style.SelectedIndex = (int)_s.PopupStyle;
+        _click.SelectedIndex = (int)_s.ClickAction;
         _opacity.Value = (int)Math.Round(Math.Clamp(_s.PopupOpacity, 0.5, 1.0) * 100);
         _opacityValue.Text = $"%{_opacity.Value}";
         _maxItems.Value = Math.Clamp(_s.MaxItems, 20, 5000);
@@ -255,11 +259,17 @@ internal sealed class SettingsForm : Form
         _s.AppRules = _rules.Lines
             .Select(l => l.Split('=', 2))
             .Where(p => p.Length == 2 && p[0].Trim().Length > 0 && p[1].Trim().Length > 0)
-            .Select(p => new AppRule
+            .Select(p =>
             {
-                Match = p[0].Trim(), Name = p[1].Trim(),
-                Color = oldColors.TryGetValue(p[0].Trim(), out var c) ? c : -1
+                var nameAndOpen = p[1].Split('|', 2);
+                return new AppRule
+                {
+                    Match = p[0].Trim(), Name = nameAndOpen[0].Trim(),
+                    Open = nameAndOpen.Length > 1 ? nameAndOpen[1].Trim() : "",
+                    Color = oldColors.TryGetValue(p[0].Trim(), out var c) ? c : -1
+                };
             })
+            .Where(r => r.Name.Length > 0)
             .ToList();
         _s.BlinkTrayIcon = _blink.Checked;
         _s.PlaySound = _sound.Checked;
@@ -268,6 +278,7 @@ internal sealed class SettingsForm : Form
         _s.AutoHideSeconds = (int)_autoHide.Value;
         _s.PopupOpacity = _opacity.Value / 100.0;
         _s.PopupStyle = (PopupStyle)Math.Max(0, _style.SelectedIndex);
+        _s.ClickAction = (ClickAction)Math.Max(0, _click.SelectedIndex);
         _s.MaxItems = (int)_maxItems.Value;
         // PopupPinned, PopupForm.Pinned üzerinden uygulanır (WantPinned ile)
     }

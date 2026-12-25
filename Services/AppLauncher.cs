@@ -1,0 +1,115 @@
+using System.Diagnostics;
+using NotifyWatch.Models;
+
+namespace NotifyWatch.Services;
+
+internal enum LaunchKind
+{
+    None,
+    /// <summary>Bağlantı açılır (tarayıcı ya da bağlantıyı tanıyan uygulama).</summary>
+    Url,
+    /// <summary>Uygulama AUMID'iyle başlatılır (shell:AppsFolder); açıksa genelde öne gelir.</summary>
+    App
+}
+
+/// <summary>
+/// Popup'ta bildirime tıklanınca ilgili uygulamayı / sayfayı açar. Öncelik:
+///  1. Eşleşen adlandırma kuralındaki "açılacak adres" (ör. web posta istemcisinin adresi)
+///  2. Bildirimin kendi açılış bağlantısı (toast'taki protocol/http launch; yalnızca güvenli şemalar)
+///  3. Tarayıcı bildiriminde siteyi açmak (https://site)
+///  4. Uygulamayı AUMID'iyle başlatmak (explorer.exe shell:AppsFolder\&lt;AUMID&gt;)
+/// </summary>
+internal static class AppLauncher
+{
+    /// <summary>
+    /// Başka uygulamaların bildirimlerinden gelen bağlantılar için izin verilen şemalar.
+    /// file:, ms-msdt:, search-ms: gibi kötüye kullanılabilen şemalar bilerek dışarıda.
+    /// </summary>
+    private static readonly HashSet<string> SafeSchemes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "http", "https", "mailto", "msteams", "ms-teams", "ms-outlook", "outlook", "outlookmail", "outlookcal",
+        "slack", "whatsapp", "zoommtg", "zoomus", "tg", "discord", "spotify", "skype", "sip", "tel", "webcal"
+    };
+
+    public static (LaunchKind Kind, string Target) Resolve(NotificationItem item, IReadOnlyList<AppRule> rules)
+    {
+        // 1) Kuralın adresi (kullanıcı yazdı; şemasız ise https varsayılır)
+        foreach (var rule in rules)
+        {
+            if (!AppRuleEngine.Matches(rule, item)) continue;
+            if (TryUserUrl(rule.Open, out var ruleUrl)) return (LaunchKind.Url, ruleUrl);
+            break; // ilk eşleşen kural geçerli (adlandırmayla tutarlı)
+        }
+
+        // 2) Bildirimin kendi bağlantısı
+        if (TrySafeUrl(item.Launch, out var launch)) return (LaunchKind.Url, launch);
+
+        // 3) Tarayıcıdan gelen site bildirimi
+        string origApp = item.OriginalAppName.Length > 0 ? item.OriginalAppName : item.AppName;
+        string origId = item.OriginalAppId.Length > 0 ? item.OriginalAppId : item.AppId;
+        if (item.Site.Length > 0 && (AppRuleEngine.IsBrowser(origApp) || AppRuleEngine.IsBrowser(origId)))
+            return (LaunchKind.Url, "https://" + item.Site);
+
+        // 4) Uygulamanın kendisi
+        if (IsValidAumid(origId)) return (LaunchKind.App, origId);
+        return (LaunchKind.None, "");
+    }
+
+    /// <summary>Çözümlenen hedefi açar. Başarısızsa false ve sebep.</summary>
+    public static bool Open(NotificationItem item, IReadOnlyList<AppRule> rules, out string detail)
+    {
+        var (kind, target) = Resolve(item, rules);
+        try
+        {
+            switch (kind)
+            {
+                case LaunchKind.Url:
+                    Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+                    detail = "bağlantı: " + target;
+                    return true;
+                case LaunchKind.App:
+                    var psi = new ProcessStartInfo("explorer.exe") { UseShellExecute = false };
+                    psi.ArgumentList.Add(@"shell:AppsFolder\" + target);
+                    Process.Start(psi);
+                    detail = "uygulama: " + target;
+                    return true;
+                default:
+                    detail = "açılacak uygulama bulunamadı";
+                    return false;
+            }
+        }
+        catch (Exception ex)
+        {
+            detail = $"{kind} {target}: {ex.Message}";
+            return false;
+        }
+    }
+
+    private static bool TrySafeUrl(string? s, out string url)
+    {
+        url = "";
+        if (string.IsNullOrWhiteSpace(s) || s.Length > 2048) return false;
+        s = s.Trim();
+        if (s.IndexOfAny(new[] { '"', '\r', '\n', '\0' }) >= 0) return false;
+        if (!Uri.TryCreate(s, UriKind.Absolute, out var uri) || !SafeSchemes.Contains(uri.Scheme)) return false;
+        url = s;
+        return true;
+    }
+
+    private static bool TryUserUrl(string? s, out string url)
+    {
+        url = "";
+        if (string.IsNullOrWhiteSpace(s)) return false;
+        s = s.Trim();
+        if (!s.Contains("://") && !s.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase)) s = "https://" + s;
+        return TrySafeUrl(s, out url);
+    }
+
+    private static bool IsValidAumid(string aumid)
+    {
+        if (string.IsNullOrWhiteSpace(aumid) || aumid.Length > 300) return false;
+        if (aumid.StartsWith("kural:", StringComparison.OrdinalIgnoreCase)) return false;
+        if (aumid.Contains("NotifyWatch", StringComparison.OrdinalIgnoreCase)) return false;
+        return aumid.All(c => !char.IsControl(c) && c != '"' && c != '<' && c != '>' && c != '|');
+    }
+}

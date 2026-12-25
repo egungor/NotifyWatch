@@ -251,7 +251,8 @@ internal sealed class SettingsWindow : Form
         {
             Match = r.TryGetProperty("Match", out var m) ? m.GetString() ?? "" : "",
             Name = r.TryGetProperty("Name", out var n) ? n.GetString() ?? "" : "",
-            Color = r.TryGetProperty("Color", out var c) && c.ValueKind == JsonValueKind.Number ? c.GetInt32() : -1
+            Color = r.TryGetProperty("Color", out var c) && c.ValueKind == JsonValueKind.Number ? c.GetInt32() : -1,
+            Open = r.TryGetProperty("Open", out var o) && o.ValueKind == JsonValueKind.String ? o.GetString() ?? "" : ""
         }).ToList();
 
     /// <summary>Güncel durumu sayfaya gönderir. page verilirse o sayfa açılır.</summary>

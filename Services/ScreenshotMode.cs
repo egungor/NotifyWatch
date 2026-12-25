@@ -116,6 +116,7 @@ internal sealed class ScreenshotMode : ApplicationContext
 
         await CaptureSettings();
         SelfTestAppRules();
+        SelfTestLauncher();
         await SelfTestSettingsProcess();
         await SelfTestWithoutWebView2();
         Log("ÖZ TEST BİTTİ: süreç ayakta");
@@ -148,7 +149,7 @@ internal sealed class ScreenshotMode : ApplicationContext
     /// <summary>Tarayıcı bildirimlerinde site tanıma ve adlandırma kuralları.</summary>
     private void SelfTestAppRules()
     {
-        var (title, body, site) = Sources.DatabaseNotificationSource.ParseToast(
+        var (title, body, site, _) = Sources.DatabaseNotificationSource.ParseToast(
             "<toast><visual><binding template=\"ToastGeneric\"><text>Yeni e-posta</text><text>Ahmet: Rapor ekte</text>" +
             "<text placement=\"attribution\">posta.kurum.gov.tr</text></binding></visual></toast>");
         Check("kural, XML site satırı", title == "Yeni e-posta" && body == "Ahmet: Rapor ekte" && site == "posta.kurum.gov.tr",
@@ -177,6 +178,43 @@ internal sealed class ScreenshotMode : ApplicationContext
         Check("kural, kaldırınca geri dönüş", a.AppName == "Microsoft Edge" && a.AppId == "MSEdge", $"ad={a.AppName}");
 
         Check("kural, ad önerisi", AppRuleEngine.SuggestName(a) == "Posta", $"öneri={AppRuleEngine.SuggestName(a)}");
+    }
+
+    /// <summary>Bildirime tıklanınca neyin açılacağı (açmadan, yalnızca çözümleme).</summary>
+    private void SelfTestLauncher()
+    {
+        var (_, _, _, launch) = Sources.DatabaseNotificationSource.ParseToast(
+            "<toast activationType=\"protocol\" launch=\"msteams:/l/message/19:abc/123\"><visual><binding template=\"ToastGeneric\"><text>Ayşe</text></binding></visual></toast>");
+        Check("aç, toast bağlantısı okunur", launch == "msteams:/l/message/19:abc/123", $"launch={launch}");
+
+        var (_, _, _, launch2) = Sources.DatabaseNotificationSource.ParseToast(
+            "<toast launch=\"action=view&amp;id=5\"><visual><binding template=\"ToastGeneric\"><text>X</text></binding></visual></toast>");
+        Check("aç, uygulama içi argüman bağlantı sayılmaz", launch2 == "", $"launch={launch2}");
+
+        var none = new List<AppRule>();
+        var teams = new NotificationItem { AppName = "Microsoft Teams", AppId = "MSTeams_8wekyb3d8bbwe!MSTeams", Title = "Ayşe", Launch = "msteams:/l/message/19:abc/123" };
+        var r1 = AppLauncher.Resolve(teams, none);
+        Check("aç, Teams bağlantısı", r1.Kind == LaunchKind.Url && r1.Target.StartsWith("msteams:"), $"{r1.Kind} {r1.Target}");
+
+        var evil = new NotificationItem { AppName = "Kötü", AppId = "Evil.App", Title = "x", Launch = "ms-msdt:/id PCWDiagnostic" };
+        var r2 = AppLauncher.Resolve(evil, none);
+        Check("aç, güvensiz şema açılmaz (uygulamaya düşer)", r2.Kind == LaunchKind.App && r2.Target == "Evil.App", $"{r2.Kind} {r2.Target}");
+
+        var outlook = new NotificationItem { AppName = "Outlook", AppId = "Microsoft.Office.OUTLOOK.EXE.15", Title = "Fatura" };
+        var r3 = AppLauncher.Resolve(outlook, none);
+        Check("aç, AUMID ile uygulama", r3.Kind == LaunchKind.App && r3.Target == "Microsoft.Office.OUTLOOK.EXE.15", $"{r3.Kind} {r3.Target}");
+
+        var mail = new NotificationItem { AppName = "Microsoft Edge", AppId = "MSEdge", Title = "Yeni e-posta", Body = "x\nposta.kurum.gov.tr" };
+        var rules = new List<AppRule> { new() { Match = "posta.kurum", Name = "Mail", Open = "http://posta.kurum.gov.tr/owa" } };
+        AppRuleEngine.Apply(mail, rules);
+        var r4 = AppLauncher.Resolve(mail, rules);
+        Check("aç, kuraldaki adres", r4.Kind == LaunchKind.Url && r4.Target == "http://posta.kurum.gov.tr/owa", $"{r4.Kind} {r4.Target}");
+
+        var r5 = AppLauncher.Resolve(mail, new List<AppRule> { new() { Match = "posta.kurum", Name = "Mail" } });
+        Check("aç, kuralsız adreste site", r5.Kind == LaunchKind.Url && r5.Target == "https://posta.kurum.gov.tr", $"{r5.Kind} {r5.Target}");
+
+        var r6 = AppLauncher.Resolve(mail, new List<AppRule> { new() { Match = "posta.kurum", Name = "Mail", Open = "posta.kurum.gov.tr:8080" } });
+        Check("aç, şemasız adrese https eklenir", r6.Kind == LaunchKind.Url && r6.Target == "https://posta.kurum.gov.tr:8080", $"{r6.Kind} {r6.Target}");
     }
 
     private async Task<(bool Ready, string? Failed)> RunSettingsChild(string? args)
