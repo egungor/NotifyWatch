@@ -495,9 +495,9 @@ function renderRules() {
     o.onchange = () => { r.Open = o.value; sendRules(); };
     op.append(ol, o);
     const apps = (S && S.webApps) || [];
-    if (apps.length) {
+    {
       const sel = document.createElement("select"); sel.title = "Tarayıcıdan yüklediğiniz masaüstü uygulamaları";
-      sel.append(new Option("Masaüstü uygulaması…", ""));
+      sel.append(new Option(apps.length ? "Masaüstü uygulaması…" : "Masaüstü uygulaması bulunamadı — uygulamayı açıp ayarları yeniden açın", ""));
       apps.forEach(w => sel.append(new Option(w.name, w.path)));
       sel.value = apps.some(w => w.path === r.Open) ? r.Open : "";
       sel.onchange = () => { if (!sel.value) return; o.value = sel.value; r.Open = sel.value; sendRules(); };

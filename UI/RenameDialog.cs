@@ -38,6 +38,7 @@ internal sealed class RenameDialog : Form
         _name.Text = AppRuleEngine.SuggestName(item);
         try { _webApps = WebApps.Scan(); } catch { }
         foreach (var w in _webApps) _open.Items.Add("Masaüstü uygulaması: " + w.Name);
+        if (_webApps.Count == 0) _open.Items.Add("(masaüstü uygulaması bulunamadı — uygulamayı açıp yeniden deneyin)");
         _open.SelectionChangeCommitted += (_, _) =>
         {
             int k = _open.SelectedIndex;

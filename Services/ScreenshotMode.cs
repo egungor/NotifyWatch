@@ -252,6 +252,13 @@ internal sealed class ScreenshotMode : ApplicationContext
         bool set = WebApps.SetWindowAumid(win.Handle, "MSEdge._crx_" + appId);
         var h = WebApps.FindWindow(app);
         Check("uygulama, açık pencere bulunur", set && h == win.Handle, $"set={set} aumid={WebApps.GetWindowAumid(win.Handle)}");
+        File.Delete(lnk);
+        var scanned = WebApps.Scan().FirstOrDefault(w => w.AppId == appId);
+        Check("uygulama, kısayolsuz açık pencere listelenir", scanned?.ShortcutPath == "app:msedge:" + appId, scanned?.Name ?? "yok");
+        var byId = new List<AppRule> { new() { Match = "posta.kurum", Name = "Mail", Open = "app:msedge:" + appId } };
+        var rid = AppLauncher.Resolve(mail, byId);
+        Check("uygulama, app-id hedefi", rid.Kind == LaunchKind.Shortcut, $"{rid.Kind} {rid.Target}");
+        Check("uygulama, app-id ile pencere bulunur", WebApps.FindWindow(WebApps.FromTarget(rid.Target)!) == win.Handle, "");
         win.Close();
     }
 

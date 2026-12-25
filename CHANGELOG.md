@@ -2,6 +2,12 @@
 
 Sürüm numarası `NotifyWatch.csproj` içindeki `<Version>` alanından gelir. Her sürümün dosyaları [Releases](https://github.com/egungor/NotifyWatch/releases) sayfasında `v<sürüm>` etiketiyle durur.
 
+## [1.7.2] — 2026-12-25
+
+### Düzeltildi
+- Masaüstü uygulaması listesi bazı bilgisayarlarda boş geliyordu. Kısayol argümanları artık dosyanın kendisinden de okunuyor; ayrıca **açık duran uygulama pencereleri** de listeleniyor (kısayol bulunamasa da seçilebilir, kapalıyken `msedge_proxy.exe --app-id` ile başlatılır).
+- Liste boşken ayarlarda açıklayıcı bir seçenek görünüyor; taranan klasörler ve bulunanlar kayda yazılıyor.
+
 ## [1.7.1] — 2026-12-25
 
 ### Eklendi

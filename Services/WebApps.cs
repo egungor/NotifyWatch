@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 namespace NotifyWatch.Services;
 
 /// <summary>Edge/Chrome ile "uygulama olarak yüklenen" bir site (PWA) — kısayolu üzerinden.</summary>
+/// <param name="ShortcutPath">Kurala yazılacak hedef: .lnk yolu ya da "app:&lt;tarayıcı&gt;:&lt;app-id&gt;" (kısayol yoksa).</param>
 internal sealed record WebApp(string Name, string ShortcutPath, string AppId, string Aumid);
 
 /// <summary>
@@ -15,6 +16,7 @@ internal sealed record WebApp(string Name, string ShortcutPath, string AppId, st
 internal static class WebApps
 {
     private static readonly Regex AppIdRx = new(@"--app-id=([a-p]{32})", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex CrxRx = new(@"_crx_([a-p]{32})", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     /// <summary>Başlat menüsü ve masaüstündeki tarayıcı uygulaması kısayollarını listeler.</summary>
     public static List<WebApp> Scan()
@@ -39,7 +41,70 @@ internal static class WebApps
                 if (app != null && seen.Add(app.AppId)) result.Add(app);
             }
         }
+        int fromLinks = result.Count;
+
+        // Açık uygulama pencereleri (kısayolu bulunamasa da seçilebilsin)
+        foreach (var (hwnd, aumid) in AppWindows())
+        {
+            var id = CrxRx.Match(aumid).Groups[1].Value.ToLowerInvariant();
+            if (!seen.Add(id)) continue;
+            var title = GetTitle(hwnd);
+            var browser = aumid.StartsWith("Chrome", StringComparison.OrdinalIgnoreCase) ? "chrome" : "msedge";
+            result.Add(new WebApp((title.Length > 0 ? title : id) + " (açık pencere)", $"app:{browser}:{id}", id, aumid));
+        }
+
+        Log.Info($"Masaüstü uygulamaları: {fromLinks} kısayol, {result.Count - fromLinks} açık pencere" +
+                 (result.Count > 0 ? " — " + string.Join(", ", result.Select(a => a.Name)) : $" (aranan: {string.Join("; ", dirs.Where(d => !string.IsNullOrEmpty(d)))})"));
         return result.OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+    }
+
+    /// <summary>Tarayıcı uygulaması olan açık pencereler (AppUserModelID'de "_crx_&lt;id&gt;").</summary>
+    private static List<(IntPtr, string)> AppWindows()
+    {
+        var list = new List<(IntPtr, string)>();
+        EnumWindows((h, _) =>
+        {
+            if (!IsWindowVisible(h) || GetWindow(h, 4) != IntPtr.Zero) return true;
+            var id = GetWindowAumid(h);
+            if (id != null && CrxRx.IsMatch(id)) list.Add((h, id));
+            return true;
+        }, IntPtr.Zero);
+        return list;
+    }
+
+    private static string GetTitle(IntPtr h)
+    {
+        var sb = new System.Text.StringBuilder(256);
+        GetWindowText(h, sb, sb.Capacity);
+        return sb.ToString().Trim();
+    }
+
+    /// <summary>"app:msedge:&lt;id&gt;" hedefi → (tarayıcı, id).</summary>
+    public static WebApp? FromTarget(string target)
+    {
+        var p = target.Split(':');
+        if (p.Length != 3 || !p[0].Equals("app", StringComparison.OrdinalIgnoreCase) || !Regex.IsMatch(p[2], "^[a-p]{32}$", RegexOptions.IgnoreCase))
+            return null;
+        return new WebApp(p[2], target, p[2].ToLowerInvariant(), "");
+    }
+
+    /// <summary>Kısayolu olmayan uygulamayı tarayıcının proxy'siyle başlatır (msedge_proxy.exe --app-id=…).</summary>
+    public static bool LaunchById(string target, out string detail)
+    {
+        var p = target.Split(':');
+        bool chrome = p[1].Equals("chrome", StringComparison.OrdinalIgnoreCase);
+        var candidates = chrome
+            ? new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.LocalApplicationData }
+                .Select(f => Path.Combine(Environment.GetFolderPath(f), @"Google\Chrome\Application\chrome_proxy.exe"))
+            : new[] { Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.LocalApplicationData }
+                .Select(f => Path.Combine(Environment.GetFolderPath(f), @"Microsoft\Edge\Application\msedge_proxy.exe"));
+        var exe = candidates.FirstOrDefault(File.Exists);
+        if (exe == null) { detail = "tarayıcı bulunamadı"; return false; }
+        var psi = new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = false };
+        psi.ArgumentList.Add("--app-id=" + p[2].ToLowerInvariant());
+        System.Diagnostics.Process.Start(psi);
+        detail = $"{Path.GetFileName(exe)} --app-id={p[2]}";
+        return true;
     }
 
     /// <summary>Kısayol bir tarayıcı uygulamasıysa (argümanlarda --app-id) bilgilerini döner.</summary>
@@ -55,6 +120,7 @@ internal static class WebApps
             {
                 var args = GetString(store, PKEY_Link_Arguments) ?? "";
                 var m = AppIdRx.Match(args);
+                if (!m.Success) m = AppIdRx.Match(RawText(path)); // özellik okunamazsa dosyanın kendisinden
                 if (!m.Success) return null;
                 var aumid = GetString(store, PKEY_AppUserModel_ID) ?? "";
                 return new WebApp(Path.GetFileNameWithoutExtension(path), path, m.Groups[1].Value.ToLowerInvariant(), aumid);
@@ -69,6 +135,23 @@ internal static class WebApps
     }
 
     /// <summary>Uygulamanın açık penceresini bulur.</summary>
+    /// <summary>.lnk dosyasının metin içeriği (UTF-16 ve ANSI); argümanlar dosyada düz metin durur.</summary>
+    private static string RawText(string path)
+    {
+        try
+        {
+            var fi = new FileInfo(path);
+            if (fi.Length > 1_000_000) return "";
+            var b = File.ReadAllBytes(path);
+            var sb = new System.Text.StringBuilder();
+            sb.Append(System.Text.Encoding.Unicode.GetString(b));
+            if (b.Length > 1) sb.Append(System.Text.Encoding.Unicode.GetString(b, 1, b.Length - 1));
+            sb.Append(System.Text.Encoding.Latin1.GetString(b));
+            return sb.ToString();
+        }
+        catch { return ""; }
+    }
+
     public static IntPtr FindWindow(WebApp app)
     {
         IntPtr found = IntPtr.Zero;
@@ -175,4 +258,5 @@ internal static class WebApps
     [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr h);
     [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr h, int cmd);
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
 }

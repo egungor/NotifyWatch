@@ -40,7 +40,8 @@ internal static class AppLauncher
         {
             if (!AppRuleEngine.Matches(rule, item)) continue;
             var lnk = (rule.Open ?? "").Trim().Trim('"');
-            if (lnk.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) return (LaunchKind.Shortcut, lnk);
+            if (lnk.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) || WebApps.FromTarget(lnk) != null)
+                return (LaunchKind.Shortcut, lnk);
             if (TryUserUrl(rule.Open, out var ruleUrl)) return (LaunchKind.Url, ruleUrl);
             break; // ilk eşleşen kural geçerli (adlandırmayla tutarlı)
         }
@@ -72,6 +73,11 @@ internal static class AppLauncher
                     detail = "bağlantı: " + target;
                     return true;
                 case LaunchKind.Shortcut:
+                    if (WebApps.FromTarget(target) is { } byId)
+                    {
+                        if (WebApps.Focus(WebApps.FindWindow(byId))) { detail = "açık pencere öne getirildi: " + byId.AppId; return true; }
+                        return WebApps.LaunchById(target, out detail);
+                    }
                     var app = WebApps.ReadShortcut(target);
                     if (app != null && WebApps.Focus(WebApps.FindWindow(app)))
                     {
