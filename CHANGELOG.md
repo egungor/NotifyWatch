@@ -2,6 +2,18 @@
 
 Sürüm numarası `NotifyWatch.csproj` içindeki `<Version>` alanından gelir. Her sürümün dosyaları [Releases](https://github.com/egungor/NotifyWatch/releases) sayfasında `v<sürüm>` etiketiyle durur.
 
+## [1.7.0] — 2026-12-25
+
+### Eklendi
+- **Bildirime tıklayınca ilgili uygulama açılır** (ve bildirim okundu sayılır). Açılacak hedef sırayla:
+  1. eşleşen adlandırma kuralındaki *tıklayınca açılacak adres*,
+  2. bildirimin kendi bağlantısı (ör. Teams sohbeti; yalnızca güvenli şemalar: http/https, mailto, msteams, outlook, slack…),
+  3. tarayıcı bildirimlerinde gönderen site,
+  4. uygulamanın kendisi (AUMID ile).
+- Ayarlar → Popup → *Bildirime tıklayınca*: "Uygulamayı aç ve okundu say" (varsayılan) / "Yalnızca okundu say".
+- Bildirim sağ tık menüsünde "… uygulamasını aç".
+- Adlandırma kuralı ve "farklı adla göster" penceresinde *açılacak adres* alanı. Klasik ayarlarda satır biçimi `içerirse = ad | adres`.
+
 ## 1.6.0 — 2026-12-17
 ### Eklendi
 - **5 popup tasarımı:** Minimal liste, Kartlar, Uygulama yığınları, Zaman çizelgesi, Simge ızgarası. *Ayarlar → Popup → Tasarım* bölümünden görsel olarak seçilir, anında uygulanır (klasik ayarlar penceresinde açılır liste).

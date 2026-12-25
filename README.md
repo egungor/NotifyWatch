@@ -177,3 +177,16 @@ UI/RenameDialog.cs                  "Farklı adla göster" penceresi
 installer/NotifyWatch.iss           Inno Setup kurulum betiği
 .github/workflows/build.yml         Derleme, test, kurulum testi, release
 ```
+
+## Bildirime tıklayınca uygulamayı açma
+
+Popup'ta bir bildirime tıklayınca ilgili uygulama ya da sayfa açılır ve bildirim okundu sayılır (Ayarlar → Popup → *Bildirime tıklayınca* ile "Yalnızca okundu say"a çevrilebilir). Açılacak hedef şu sırayla seçilir:
+
+| Sıra | Hedef | Örnek |
+|---|---|---|
+| 1 | Eşleşen adlandırma kuralındaki **tıklayınca açılacak adres** | `posta.kurum.gov.tr → Mail`, adres `http://posta.kurum.gov.tr` |
+| 2 | Bildirimin kendi bağlantısı (yalnızca güvenli şemalar) | Teams sohbeti, Outlook e-postası |
+| 3 | Tarayıcı bildirimlerinde gönderen site | `https://posta.kurum.gov.tr` |
+| 4 | Uygulamanın kendisi (AUMID ile; açıksa genelde öne gelir) | Outlook, WhatsApp |
+
+`file:`, `ms-msdt:` gibi kötüye kullanılabilecek bağlantı türleri bildirimlerden gelse de açılmaz. Klasik ayarlarda kural satırı: `içerirse = ad | adres`.
