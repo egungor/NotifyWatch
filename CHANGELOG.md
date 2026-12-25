@@ -2,6 +2,12 @@
 
 Sürüm numarası `NotifyWatch.csproj` içindeki `<Version>` alanından gelir. Her sürümün dosyaları [Releases](https://github.com/egungor/NotifyWatch/releases) sayfasında `v<sürüm>` etiketiyle durur.
 
+## [1.7.3] — 2026-12-25
+
+### Düzeltildi
+- Masaüstü uygulaması açıkken tıklama yeni pencere açıyordu. Pencere artık yeniden başlatma komutundan (`--app-id`) da tanınıyor; Windows öne getirmeyi engellerse giriş kuyruğu bağlanarak yeniden deneniyor, yine olmazsa pencere görev çubuğunda işaretleniyor — **pencere bulunduysa asla yeni pencere açılmıyor**.
+- Pencere bulunamazsa tarayıcı pencereleri ve kimlikleri kayda yazılıyor (tanı için).
+
 ## [1.7.2] — 2026-12-25
 
 ### Düzeltildi

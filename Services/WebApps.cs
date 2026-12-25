@@ -65,8 +65,10 @@ internal static class WebApps
         EnumWindows((h, _) =>
         {
             if (!IsWindowVisible(h) || GetWindow(h, 4) != IntPtr.Zero) return true;
-            var id = GetWindowAumid(h);
+            var (id, relaunch) = GetWindowIds(h);
             if (id != null && CrxRx.IsMatch(id)) list.Add((h, id));
+            else if (relaunch != null && AppIdRx.Match(relaunch) is { Success: true } m)
+                list.Add((h, (id ?? "MSEdge") + "._crx_" + m.Groups[1].Value));
             return true;
         }, IntPtr.Zero);
         return list;
@@ -152,31 +154,96 @@ internal static class WebApps
         catch { return ""; }
     }
 
+    /// <summary>
+    /// Uygulamanın açık penceresini bulur: pencerenin AppUserModelID'si kısayolunkiyle aynıysa ya da
+    /// app-id'yi içeriyorsa, veya pencerenin "yeniden başlatma komutu" (Chromium uygulama pencerelerine
+    /// görev çubuğuna sabitleme için yazar) --app-id=&lt;id&gt; içeriyorsa.
+    /// </summary>
     public static IntPtr FindWindow(WebApp app)
     {
         IntPtr found = IntPtr.Zero;
         EnumWindows((h, _) =>
         {
             if (!IsWindowVisible(h) || GetWindow(h, 4 /*GW_OWNER*/) != IntPtr.Zero) return true;
-            var id = GetWindowAumid(h);
-            if (id == null) return true;
-            if ((app.Aumid.Length > 0 && id.Equals(app.Aumid, StringComparison.OrdinalIgnoreCase)) ||
-                id.Contains(app.AppId, StringComparison.OrdinalIgnoreCase))
+            var (id, relaunch) = GetWindowIds(h);
+            if ((id != null && ((app.Aumid.Length > 0 && id.Equals(app.Aumid, StringComparison.OrdinalIgnoreCase)) ||
+                                id.Contains(app.AppId, StringComparison.OrdinalIgnoreCase))) ||
+                (relaunch != null && relaunch.Contains(app.AppId, StringComparison.OrdinalIgnoreCase)))
             {
                 found = h;
                 return false;
             }
             return true;
         }, IntPtr.Zero);
+        if (found == IntPtr.Zero) LogBrowserWindows(app);
         return found;
     }
 
-    /// <summary>Pencereyi küçültülmüşse geri getirip öne alır.</summary>
+    /// <summary>Tanı için: tarayıcı süreçlerinin görünür pencerelerini ve kimliklerini kayda yazar.</summary>
+    private static void LogBrowserWindows(WebApp app)
+    {
+        try
+        {
+            var lines = new List<string>();
+            EnumWindows((h, _) =>
+            {
+                if (!IsWindowVisible(h) || GetWindow(h, 4) != IntPtr.Zero) return true;
+                GetWindowThreadProcessId(h, out var pid);
+                string proc;
+                try { proc = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName; } catch { return true; }
+                if (!proc.Contains("msedge", StringComparison.OrdinalIgnoreCase) && !proc.Contains("chrome", StringComparison.OrdinalIgnoreCase)) return true;
+                var (id, relaunch) = GetWindowIds(h);
+                var t = GetTitle(h);
+                lines.Add($"  [{proc}] \"{(t.Length > 60 ? t[..60] : t)}\" aumid={id ?? "-"} relaunch={relaunch ?? "-"}");
+                return lines.Count < 15;
+            }, IntPtr.Zero);
+            Log.Info($"Uygulama penceresi bulunamadı (app-id={app.AppId}, kısayol aumid={(app.Aumid.Length > 0 ? app.Aumid : "-")}). Tarayıcı pencereleri:" +
+                     (lines.Count > 0 ? Environment.NewLine + string.Join(Environment.NewLine, lines) : " yok"));
+        }
+        catch { }
+    }
+
+    /// <summary>
+    /// Pencereyi küçültülmüşse geri getirip öne alır. Windows arka plandaki süreçlerin öne almasını
+    /// engelleyebildiği için önce normal yol, olmazsa giriş kuyruğunu bağlama + Alt tuşu yolu denenir.
+    /// </summary>
     public static bool Focus(IntPtr hwnd)
     {
         if (hwnd == IntPtr.Zero) return false;
         if (IsIconic(hwnd)) ShowWindow(hwnd, 9 /*SW_RESTORE*/);
-        return SetForegroundWindow(hwnd);
+        else ShowWindow(hwnd, 5 /*SW_SHOW*/);
+        if (SetForegroundWindow(hwnd) && GetForegroundWindow() == hwnd) return true;
+
+        uint me = GetCurrentThreadId();
+        uint fg = GetWindowThreadProcessId(GetForegroundWindow(), out _);
+        bool attached = fg != 0 && fg != me && AttachThreadInput(me, fg, true);
+        try
+        {
+            // Alt tuşuna basıp bırakmak "son giriş bu süreçten" sayılmasını sağlar
+            keybd_event(0x12 /*VK_MENU*/, 0, 0, UIntPtr.Zero);
+            keybd_event(0x12, 0, 2 /*KEYEVENTF_KEYUP*/, UIntPtr.Zero);
+            BringWindowToTop(hwnd);
+            SetForegroundWindow(hwnd);
+        }
+        finally { if (attached) AttachThreadInput(me, fg, false); }
+
+        bool ok = GetForegroundWindow() == hwnd;
+        if (!ok)
+        {
+            // Son çare: görev çubuğunda yanıp sönsün; en azından yeni pencere açılmasın
+            FlashWindow(hwnd, true);
+            Log.Info("Pencere bulundu ama Windows öne getirmeye izin vermedi; görev çubuğunda işaretlendi.");
+        }
+        return true; // pencere var: yeni pencere açma
+    }
+
+    private static (string? Aumid, string? Relaunch) GetWindowIds(IntPtr hwnd)
+    {
+        var iid = typeof(IPropertyStore).GUID;
+        if (SHGetPropertyStoreForWindow(hwnd, ref iid, out var store) != 0 || store == null) return (null, null);
+        try { return (GetString(store, PKEY_AppUserModel_ID), GetString(store, PKEY_AppUserModel_RelaunchCommand)); }
+        catch { return (null, null); }
+        finally { Marshal.ReleaseComObject(store); }
     }
 
     public static string? GetWindowAumid(IntPtr hwnd)
@@ -188,15 +255,20 @@ internal static class WebApps
         finally { Marshal.ReleaseComObject(store); }
     }
 
+    /// <summary>Yalnızca öz test için.</summary>
+    public static bool SetWindowRelaunch(IntPtr hwnd, string cmd) => SetWindowProp(hwnd, PKEY_AppUserModel_RelaunchCommand, cmd);
+
     /// <summary>Yalnızca öz test için: bir pencereye AppUserModelID verir (tarayıcının yaptığı gibi).</summary>
-    public static bool SetWindowAumid(IntPtr hwnd, string aumid)
+    public static bool SetWindowAumid(IntPtr hwnd, string aumid) => SetWindowProp(hwnd, PKEY_AppUserModel_ID, aumid);
+
+    private static bool SetWindowProp(IntPtr hwnd, PROPERTYKEY key0, string aumid)
     {
         var iid = typeof(IPropertyStore).GUID;
         if (SHGetPropertyStoreForWindow(hwnd, ref iid, out var store) != 0 || store == null) return false;
         var pv = new PROPVARIANT { vt = 31 /*VT_LPWSTR*/, p = Marshal.StringToCoTaskMemUni(aumid) };
         try
         {
-            var key = PKEY_AppUserModel_ID;
+            var key = key0;
             return store.SetValue(ref key, ref pv) == 0 && store.Commit() == 0;
         }
         finally
@@ -215,6 +287,7 @@ internal static class WebApps
 
     // ---- interop ----
     private static readonly PROPERTYKEY PKEY_AppUserModel_ID = new(new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), 5);
+    private static readonly PROPERTYKEY PKEY_AppUserModel_RelaunchCommand = new(new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), 2);
     private static readonly PROPERTYKEY PKEY_Link_Arguments = new(new Guid("436F2667-14E2-4FEB-B30A-146C53B5B674"), 100);
 
     [StructLayout(LayoutKind.Sequential)]
@@ -258,5 +331,12 @@ internal static class WebApps
     [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr h);
     [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr h, int cmd);
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
+    [DllImport("user32.dll")] private static extern bool AttachThreadInput(uint a, uint b, bool attach);
+    [DllImport("user32.dll")] private static extern bool BringWindowToTop(IntPtr h);
+    [DllImport("user32.dll")] private static extern bool FlashWindow(IntPtr h, bool invert);
+    [DllImport("user32.dll")] private static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
 }

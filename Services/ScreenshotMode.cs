@@ -259,6 +259,10 @@ internal sealed class ScreenshotMode : ApplicationContext
         var rid = AppLauncher.Resolve(mail, byId);
         Check("uygulama, app-id hedefi", rid.Kind == LaunchKind.Shortcut, $"{rid.Kind} {rid.Target}");
         Check("uygulama, app-id ile pencere bulunur", WebApps.FindWindow(WebApps.FromTarget(rid.Target)!) == win.Handle, "");
+        bool reset = WebApps.SetWindowAumid(win.Handle, "MSEdge.FarkliBirKimlik");
+        bool rc = WebApps.SetWindowRelaunch(win.Handle, "\"C:\\x\\msedge_proxy.exe\" --profile-directory=Default --app-id=" + appId);
+        Check("uygulama, yeniden başlatma komutundan pencere bulunur", reset && rc && WebApps.FindWindow(app) == win.Handle, $"reset={reset} rc={rc}");
+        Check("uygulama, bulunan pencere öne gelir", WebApps.Focus(win.Handle), "");
         win.Close();
     }
 
