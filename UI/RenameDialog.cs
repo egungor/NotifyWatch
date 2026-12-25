@@ -11,7 +11,8 @@ internal sealed class RenameDialog : Form
 {
     private readonly TextBox _match = new() { Width = 300 };
     private readonly TextBox _name = new() { Width = 300 };
-    private readonly TextBox _open = new() { Width = 300, PlaceholderText = "boş: NotifyWatch kendisi bulur" };
+    private readonly ComboBox _open = new() { Width = 300, DropDownStyle = ComboBoxStyle.DropDown };
+    private List<WebApp> _webApps = new();
     private readonly CheckBox _onlyThis = new() { AutoSize = true, Text = "Yalnızca bu uygulamanın bildirimlerini izle" };
     private readonly FlowLayoutPanel _swatches = new() { AutoSize = true, WrapContents = false, Margin = new Padding(0, 2, 0, 0) };
     private int _color = -1;
@@ -35,7 +36,19 @@ internal sealed class RenameDialog : Form
 
         _match.Text = AppRuleEngine.SuggestMatch(item);
         _name.Text = AppRuleEngine.SuggestName(item);
-        if (item.Site.Length > 0) _open.Text = "https://" + item.Site;
+        try { _webApps = WebApps.Scan(); } catch { }
+        foreach (var w in _webApps) _open.Items.Add("Masaüstü uygulaması: " + w.Name);
+        _open.SelectionChangeCommitted += (_, _) =>
+        {
+            int k = _open.SelectedIndex;
+            if (k >= 0 && k < _webApps.Count) BeginInvoke(() => _open.Text = _webApps[k].ShortcutPath);
+        };
+        var suggested = AppRuleEngine.SuggestName(item);
+        var guess = _webApps.FirstOrDefault(w => w.Name.Contains(suggested, StringComparison.CurrentCultureIgnoreCase)
+                                              || (item.Site.Length > 0 && w.Name.Contains(item.Site, StringComparison.OrdinalIgnoreCase)));
+        if (guess != null && AppRuleEngine.IsBrowser(item.OriginalAppName.Length > 0 ? item.OriginalAppName : item.AppName))
+            _open.Text = guess.ShortcutPath;
+        else if (item.Site.Length > 0) _open.Text = "https://" + item.Site;
 
         var source = item.OriginalAppName.Length > 0 ? item.OriginalAppName : item.AppName;
         var info = new Label
@@ -92,7 +105,7 @@ internal sealed class RenameDialog : Form
         table.Controls.Add(new Label
         {
             AutoSize = true, ForeColor = SystemColors.GrayText, Margin = new Padding(0, 2, 0, 0),
-            Text = "Ör. web posta istemcisinin adresi: http://posta.kurum.gov.tr"
+            Text = "Siteyi Edge'den masaüstü uygulaması olarak yüklediyseniz listeden seçin:\naçıksa penceresi öne gelir, yeni sekme açılmaz."
         });
         table.Controls.Add(new Label { AutoSize = true, Text = "Avatar rengi", Margin = new Padding(0, 10, 0, 2) });
         table.Controls.Add(_swatches);

@@ -189,4 +189,6 @@ Popup'ta bir bildirime tıklayınca ilgili uygulama ya da sayfa açılır ve bil
 | 3 | Tarayıcı bildirimlerinde gönderen site | `https://posta.kurum.gov.tr` |
 | 4 | Uygulamanın kendisi (AUMID ile; açıksa genelde öne gelir) | Outlook, WhatsApp |
 
+**Edge'den masaüstü uygulaması olarak yüklenen siteler:** Bu uygulamaların bildirimleri "Microsoft Edge" adına gelir; adres verilirse normal Edge'de yeni sekme açılır. Bunun yerine kuralın *tıklayınca aç* alanında listeden **Masaüstü uygulaması** seçin (ya da `.lnk` kısayolunun yolunu yazın). NotifyWatch o uygulamanın penceresini, Windows'un pencereye verdiği uygulama kimliğinden (AppUserModelID) tanır: açıksa öne getirir, kapalıysa kısayolu başlatır.
+
 `file:`, `ms-msdt:` gibi kötüye kullanılabilecek bağlantı türleri bildirimlerden gelse de açılmaz. Klasik ayarlarda kural satırı: `içerirse = ad | adres`.

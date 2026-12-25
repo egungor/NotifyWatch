@@ -2,6 +2,12 @@
 
 Sürüm numarası `NotifyWatch.csproj` içindeki `<Version>` alanından gelir. Her sürümün dosyaları [Releases](https://github.com/egungor/NotifyWatch/releases) sayfasında `v<sürüm>` etiketiyle durur.
 
+## [1.7.1] — 2026-12-25
+
+### Eklendi
+- **Edge/Chrome'dan masaüstü uygulaması olarak yüklenen siteler** (ör. web posta). Bildirimleri tarayıcı adına geldiği için önceden boş tarayıcı penceresi ya da yeni sekme açılıyordu. Artık kuralın *tıklayınca aç* alanında bu uygulama seçilebiliyor: açıksa penceresi öne gelir, kapalıysa kısayolu başlatılır.
+- Ayarlardaki kural satırında ve "farklı adla göster" penceresinde yüklü masaüstü uygulamaları listesi (Başlat menüsü ve masaüstündeki `--app-id` kısayolları).
+
 ## [1.7.0] — 2026-12-25
 
 ### Eklendi

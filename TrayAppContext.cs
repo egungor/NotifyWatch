@@ -489,6 +489,12 @@ internal sealed class TrayAppContext : ApplicationContext, ISettingsHost
         }
     }
 
+    private static List<object> WebAppList()
+    {
+        try { return WebApps.Scan().Select(a => (object)new { name = a.Name, path = a.ShortcutPath }).ToList(); }
+        catch { return new List<object>(); }
+    }
+
     public Dictionary<string, object?> BuildSettingsState()
     {
         var counts = _store.Items
@@ -511,6 +517,7 @@ internal sealed class TrayAppContext : ApplicationContext, ISettingsHost
             ["stats"] = new { total = _store.Items.Count, unread = _store.UnreadCount },
             ["s"] = _settings,
             ["apps"] = apps,
+            ["webApps"] = WebAppList(),
             ["sites"] = _store.Items.Where(i => i.Site.Length > 0)
                 .GroupBy(i => i.Site, StringComparer.OrdinalIgnoreCase)
                 .Select(g => new

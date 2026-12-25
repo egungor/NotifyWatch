@@ -9,7 +9,9 @@ internal enum LaunchKind
     /// <summary>Bağlantı açılır (tarayıcı ya da bağlantıyı tanıyan uygulama).</summary>
     Url,
     /// <summary>Uygulama AUMID'iyle başlatılır (shell:AppsFolder); açıksa genelde öne gelir.</summary>
-    App
+    App,
+    /// <summary>Tarayıcıdan yüklenen masaüstü uygulaması (.lnk): açık penceresi öne getirilir, yoksa kısayol başlatılır.</summary>
+    Shortcut
 }
 
 /// <summary>
@@ -37,6 +39,8 @@ internal static class AppLauncher
         foreach (var rule in rules)
         {
             if (!AppRuleEngine.Matches(rule, item)) continue;
+            var lnk = (rule.Open ?? "").Trim().Trim('"');
+            if (lnk.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) return (LaunchKind.Shortcut, lnk);
             if (TryUserUrl(rule.Open, out var ruleUrl)) return (LaunchKind.Url, ruleUrl);
             break; // ilk eşleşen kural geçerli (adlandırmayla tutarlı)
         }
@@ -66,6 +70,17 @@ internal static class AppLauncher
                 case LaunchKind.Url:
                     Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
                     detail = "bağlantı: " + target;
+                    return true;
+                case LaunchKind.Shortcut:
+                    var app = WebApps.ReadShortcut(target);
+                    if (app != null && WebApps.Focus(WebApps.FindWindow(app)))
+                    {
+                        detail = $"açık pencere öne getirildi: {app.Name}";
+                        return true;
+                    }
+                    if (!File.Exists(target)) { detail = "kısayol bulunamadı: " + target; return false; }
+                    Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+                    detail = "kısayol başlatıldı: " + target;
                     return true;
                 case LaunchKind.App:
                     var psi = new ProcessStartInfo("explorer.exe") { UseShellExecute = false };

@@ -491,9 +491,18 @@ function renderRules() {
     x.onclick = () => { rules.splice(i, 1); renderRules(); sendRules(); };
     const op = document.createElement("div"); op.className = "open";
     const ol = document.createElement("span"); ol.textContent = "tıklayınca aç:";
-    const o = document.createElement("input"); o.type = "text"; o.value = r.Open || ""; o.placeholder = "isteğe bağlı, ör. http://posta.kurum.gov.tr";
+    const o = document.createElement("input"); o.type = "text"; o.value = r.Open || ""; o.placeholder = "isteğe bağlı: adres ya da masaüstü uygulaması";
     o.onchange = () => { r.Open = o.value; sendRules(); };
     op.append(ol, o);
+    const apps = (S && S.webApps) || [];
+    if (apps.length) {
+      const sel = document.createElement("select"); sel.title = "Tarayıcıdan yüklediğiniz masaüstü uygulamaları";
+      sel.append(new Option("Masaüstü uygulaması…", ""));
+      apps.forEach(w => sel.append(new Option(w.name, w.path)));
+      sel.value = apps.some(w => w.path === r.Open) ? r.Open : "";
+      sel.onchange = () => { if (!sel.value) return; o.value = sel.value; r.Open = sel.value; sendRules(); };
+      op.append(sel);
+    }
     row.append(m, a, n, d, x, op); box.append(row);
   });
 }

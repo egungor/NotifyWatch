@@ -117,6 +117,7 @@ internal sealed class ScreenshotMode : ApplicationContext
         await CaptureSettings();
         SelfTestAppRules();
         SelfTestLauncher();
+        SelfTestWebApp();
         await SelfTestSettingsProcess();
         await SelfTestWithoutWebView2();
         Log("ÖZ TEST BİTTİ: süreç ayakta");
@@ -215,6 +216,43 @@ internal sealed class ScreenshotMode : ApplicationContext
 
         var r6 = AppLauncher.Resolve(mail, new List<AppRule> { new() { Match = "posta.kurum", Name = "Mail", Open = "posta.kurum.gov.tr:8080" } });
         Check("aç, şemasız adrese https eklenir", r6.Kind == LaunchKind.Url && r6.Target == "https://posta.kurum.gov.tr:8080", $"{r6.Kind} {r6.Target}");
+    }
+
+    /// <summary>Tarayıcıdan yüklenen masaüstü uygulaması: kısayol okunur, açık pencere bulunur.</summary>
+    private void SelfTestWebApp()
+    {
+        const string appId = "abcdefghijklmnopabcdefghijklmnop";
+        var dir = Path.Combine(Path.GetTempPath(), "nw-webapp-test");
+        Directory.CreateDirectory(dir);
+        var lnk = Path.Combine(dir, "Posta.lnk");
+        try
+        {
+            dynamic sh = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!;
+            dynamic sc = sh.CreateShortcut(lnk);
+            sc.TargetPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "notepad.exe");
+            sc.Arguments = $"--profile-directory=Default --app-id={appId}";
+            sc.Save();
+        }
+        catch (Exception ex) { Check("uygulama, test kısayolu oluşturulur", false, ex.Message); return; }
+
+        var app = WebApps.ReadShortcut(lnk);
+        Check("uygulama, kısayoldan app-id okunur", app?.AppId == appId, $"{app?.Name} {app?.AppId}");
+        if (app == null) return;
+
+        var mail = new NotificationItem { AppName = "Microsoft Edge", AppId = "MSEdge", Title = "Yeni e-posta", Body = "x\nposta.kurum.gov.tr" };
+        var rules = new List<AppRule> { new() { Match = "posta.kurum", Name = "Mail", Open = "\"" + lnk + "\"" } };
+        AppRuleEngine.Apply(mail, rules);
+        var r = AppLauncher.Resolve(mail, rules);
+        Check("uygulama, kural kısayola gider", r.Kind == LaunchKind.Shortcut && r.Target == lnk, $"{r.Kind} {r.Target}");
+
+        Check("uygulama, kapalıyken pencere bulunmaz", WebApps.FindWindow(app) == IntPtr.Zero, "");
+        using var win = new Form { Text = "Posta (test)", ShowInTaskbar = true, StartPosition = FormStartPosition.Manual, Location = new Point(40, 40), Size = new Size(300, 200) };
+        win.Show();
+        Application.DoEvents();
+        bool set = WebApps.SetWindowAumid(win.Handle, "MSEdge._crx_" + appId);
+        var h = WebApps.FindWindow(app);
+        Check("uygulama, açık pencere bulunur", set && h == win.Handle, $"set={set} aumid={WebApps.GetWindowAumid(win.Handle)}");
+        win.Close();
     }
 
     private async Task<(bool Ready, string? Failed)> RunSettingsChild(string? args)
@@ -389,6 +427,11 @@ internal sealed class ScreenshotMode : ApplicationContext
         private readonly NotificationStore _store;
         public DemoHost(AppSettings s, NotificationStore store) { _s = s; _store = store; }
 
+        private static List<object> WebAppList() => new()
+        {
+            new { name = "Posta", path = @"C:\Users\demo\Desktop\Posta.lnk" }
+        };
+
         public Dictionary<string, object?> BuildSettingsState() => new()
         {
             ["dark"] = Theme.Current.IsDark,
@@ -404,6 +447,7 @@ internal sealed class ScreenshotMode : ApplicationContext
                 id = kv.Key, name = kv.Value,
                 count = _store.Items.Count(i => i.AppId == kv.Key)
             }).OrderByDescending(a => a.count).ToList(),
+            ["webApps"] = WebAppList(),
             ["sites"] = _store.Items.Where(i => i.Site.Length > 0)
                 .GroupBy(i => i.Site)
                 .Select(g => new { site = g.Key, via = g.First().OriginalAppName, shownAs = g.First().AppName, count = g.Count(),
